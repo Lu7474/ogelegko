@@ -175,12 +175,16 @@
 <script>
 // === Таймер ===
 let remaining = {{ remaining_seconds }};
+// Count from the wall clock: browsers slow timers down in background tabs
+const deadline = Date.now() + remaining * 1000;
 const timerEl = document.getElementById('timer');
 const finishForm = document.getElementById('finishForm');
 let timerSubmitted = false;
-let warningPlayed = false;
 let finishing = false;
-const notifiedAt = new Set();
+const NOTIFY_MINUTES = [15, 10, 5];
+// Warnings whose moment passed before the page was opened stay silent
+let warningPlayed = remaining < 300;
+const notifiedAt = new Set(NOTIFY_MINUTES.filter(min => remaining < min * 60));
 
 // === Браузерные уведомления ===
 const ATTEMPT_ID = '{{ attempt.id }}';
@@ -207,20 +211,21 @@ function submitFinishFlow() {
 }
 
 function updateTimer() {
-    if (remaining <= 0 && !timerSubmitted) {
-        submitFinishFlow();
-        return;
-    }
-    remaining--;
+    remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
     const h = Math.floor(remaining / 3600);
     const m = Math.floor((remaining % 3600) / 60);
     const s = remaining % 60;
     timerEl.textContent = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
 
+    if (remaining <= 0) {
+        if (!timerSubmitted) submitFinishFlow();
+        return;
+    }
+
     if (remaining < 300) {
         timerEl.classList.add('warning');
         // Звук за 5 минут
-        if (!warningPlayed && remaining <= 300 && remaining > 297) {
+        if (!warningPlayed) {
             warningPlayed = true;
             try {
                 const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -233,14 +238,12 @@ function updateTimer() {
         }
     }
 
-    // Браузерные уведомления за 15, 10, 5 минут
-    const minutes = [15, 10, 5];
-    for (const min of minutes) {
-        const threshold = min * 60;
-        if (!notifiedAt.has(min) && remaining <= threshold && remaining > threshold - 3) {
-            notifiedAt.add(min);
-            sendNotification('Экзамен', `Осталось ${min} минут`);
-        }
+    // Браузерные уведомления за 15, 10, 5 минут.
+    // A slowed down tab can jump over several thresholds: report only the closest one
+    const passed = NOTIFY_MINUTES.filter(min => !notifiedAt.has(min) && remaining <= min * 60);
+    if (passed.length) {
+        passed.forEach(min => notifiedAt.add(min));
+        sendNotification('Экзамен', `Осталось ${Math.min(...passed)} минут`);
     }
 }
 updateTimer();

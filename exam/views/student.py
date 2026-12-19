@@ -391,7 +391,8 @@ def _recalculate_attempt_score(attempt):
 @student_required
 def finish_exam(request, attempt_id):
     student = request.student
-    attempt = get_object_or_404(Attempt, id=attempt_id, student=student, is_finished=False)
+    # The attempt may already be closed by save_answer (time expired): still show the results
+    attempt = get_object_or_404(Attempt, id=attempt_id, student=student)
     _finish_attempt(attempt)
     return redirect("results", attempt_id=attempt.id)
 

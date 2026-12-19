@@ -189,3 +189,33 @@ class ExamTimerTests(TestCase):
         self.assertIn("results", resp.url)
         attempt.refresh_from_db()
         self.assertTrue(attempt.is_finished)
+
+    def test_finish_after_time_expired_on_save_redirects_to_results(self):
+        # the page sends "finish" right after save_answer has already closed the attempt
+        self.client.get(f"/exam/{self.variant.id}/")
+        attempt = Attempt.objects.get(student=self.student, is_finished=False)
+        answer = Answer.objects.get(attempt=attempt, task=self.task)
+        self._expire_attempt(attempt)
+        self.client.post(
+            "/exam/save-answer/",
+            json.dumps({"answer_id": answer.id, "value": "2"}),
+            content_type="application/json",
+        )
+        attempt.refresh_from_db()
+        finished_at = attempt.finished_at
+
+        resp = self.client.post(f"/exam/finish/{attempt.id}/")
+
+        self.assertRedirects(resp, f"/results/{attempt.id}/")
+        attempt.refresh_from_db()
+        self.assertEqual(attempt.finished_at, finished_at)
+
+    def test_finish_exam_of_another_student_returns_404(self):
+        other = Student(full_name="Чужой Ученик", school_class=self.school_class)
+        other.set_password("pass")
+        other.save()
+        attempt = Attempt.objects.create(student=other, variant=self.variant, is_finished=True)
+
+        resp = self.client.post(f"/exam/finish/{attempt.id}/")
+
+        self.assertEqual(resp.status_code, 404)
