@@ -162,6 +162,8 @@ def compute_task_stats(answers_qs) -> dict:
     """
     stats: dict = {}
     answers_qs = answers_qs.exclude(attempt__variant__number__startswith=REVIEW_VARIANT_PREFIX)
+    # an answer still waiting for the teacher is neither right nor wrong yet
+    answers_qs = answers_qs.exclude(is_correct__isnull=True)
     for answer in answers_qs.select_related("task").exclude(task__isnull=True):
         num = answer.task.number
         if num not in stats:

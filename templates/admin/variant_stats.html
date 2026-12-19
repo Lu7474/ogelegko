@@ -27,14 +27,16 @@
     </thead>
     <tbody>
         {% for ts in task_stats %}
-        <tr {% if ts.percentage < 40 %}class="row-weak"{% endif %}>
+        <tr {% if ts.total and ts.percentage < 40 %}class="row-weak"{% endif %}>
             <td>{{ ts.task.number }}</td>
             <td>{{ ts.correct }}</td>
             <td>{{ ts.total }}</td>
             <td>
+                {% if not ts.total %}—{% else %}
                 <span class="perf-badge {% if ts.percentage >= 70 %}perf-badge-high{% elif ts.percentage >= 40 %}perf-badge-mid{% else %}perf-badge-low{% endif %}">
                     {{ ts.percentage }}%
                 </span>
+                {% endif %}
             </td>
             <td>
                 <div class="progress-bar-wrap">

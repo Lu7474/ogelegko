@@ -365,7 +365,10 @@ def variant_stats(request, variant_id):
     tasks = list(variant.tasks.order_by("id"))
     counts_map = {
         c["task_id"]: c
-        for c in Answer.objects.filter(task_id__in=[t.id for t in tasks], attempt__is_finished=True)
+        # answers waiting for manual grading are left out until the teacher grades them
+        for c in Answer.objects.filter(
+            task_id__in=[t.id for t in tasks], attempt__is_finished=True, is_correct__isnull=False
+        )
         .values("task_id")
         .annotate(total=Count("id"), correct=Count("id", filter=Q(is_correct=True)))
     }
