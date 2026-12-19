@@ -2,6 +2,7 @@ import io
 import json
 from datetime import UTC, datetime
 
+from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
 from django.test import Client, TestCase
 from docx import Document
@@ -244,3 +245,45 @@ class LocalTimeInReportsTests(TestCase):
 
         self.assertContains(resp, "02.05.2026")
         self.assertNotContains(resp, "01.05.2026")
+
+
+class BulkGradeDefaultsTests(TestCase):
+    def setUp(self):
+        User.objects.create_user("admin_bgd", password="pass", is_staff=True)
+        self.client = Client()
+        self.client.login(username="admin_bgd", password="pass")
+
+        self.school_class = SchoolClass.objects.create(name="9Ж", exam_type=ExamType.OGE)
+        student = Student(full_name="Частично Проверенный", school_class=self.school_class)
+        student.set_password("pass")
+        student.save()
+
+        variant = Variant.objects.create(number="bulk_v2", exam_type=ExamType.OGE)
+        self.attempt = Attempt.objects.create(student=student, variant=variant, is_finished=True, max_score=4)
+        self.answers = [
+            Answer.objects.create(
+                attempt=self.attempt,
+                task=Task.objects.create(
+                    variant=variant, number=number, correct_answer="", points=2, manual_grading=True
+                ),
+                is_correct=None,
+            )
+            for number in ("20", "21")
+        ]
+        self.url = f"/admin/classes/{self.school_class.id}/bulk-grade/"
+
+    def test_no_score_is_preselected(self):
+        resp = self.client.get(self.url, {"ids": [self.attempt.id]})
+
+        radios = BeautifulSoup(resp.content, "html.parser").select("input[type=radio]")
+        self.assertEqual(len(radios), 6)
+        self.assertEqual([r for r in radios if r.has_attr("checked")], [])
+
+    def test_answer_without_a_score_stays_pending(self):
+        graded, skipped = self.answers
+
+        self.client.post(self.url, {"attempt_ids": [self.attempt.id], f"answer_{graded.id}": "2"})
+
+        skipped.refresh_from_db()
+        self.assertIsNone(skipped.awarded_points)
+        self.assertIsNone(skipped.is_correct)

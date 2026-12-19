@@ -39,7 +39,6 @@
                     {% for pts in item.answer.task.points|get_points_range %}
                     <label style="display:flex;align-items:center;gap:3px;cursor:pointer;padding:4px 10px;border:1.5px solid var(--border);border-radius:5px;font-size:0.85rem;transition:border-color .15s;">
                         <input type="radio" name="answer_{{ item.answer.id }}" value="{{ pts }}"
-                               {% if pts == 0 %}checked{% endif %}
                                style="margin:0;">
                         {{ pts }}б
                     </label>
