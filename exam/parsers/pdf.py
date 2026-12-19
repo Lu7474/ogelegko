@@ -248,7 +248,7 @@ def _process_pdf_print_solve(pdf_path, exam_type, do_catalog, do_variants, sessi
                 ctx_img_fname = (
                     f"contexts/pdf_{pdf_stem}_b{block_idx + 1}.{ctx_img_ext}" if ctx_img_bytes else None
                 )
-                ctx_img_saved = False
+                ctx_img_path = None
                 with transaction.atomic():
                     variant = Variant.objects.create(
                         number=variant_num,
@@ -274,9 +274,10 @@ def _process_pdf_print_solve(pdf_path, exam_type, do_catalog, do_variants, sessi
                             task.shared_context_image.save(
                                 ctx_img_fname, ContentFile(ctx_img_bytes), save=False
                             )
-                            ctx_img_saved = True
-                        elif ctx_img_saved and ctx_img_fname:
-                            task.shared_context_image = ctx_img_fname
+                            # the storage adds upload_to, so reuse the real saved name
+                            ctx_img_path = task.shared_context_image.name
+                        elif ctx_img_path:
+                            task.shared_context_image = ctx_img_path
                         if i in extra_task_imgs:
                             t_bytes, t_ext = extra_task_imgs[i]
                             task.image.save(
