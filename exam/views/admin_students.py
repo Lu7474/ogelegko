@@ -478,7 +478,7 @@ def student_stats(request, student_id):
 
     chart_data = [
         {
-            "date": a.finished_at.strftime("%d.%m.%Y"),
+            "date": timezone.localtime(a.finished_at).strftime("%d.%m.%Y"),
             "variant": a.variant.number,
             "score": a.score,
             "max_score": a.max_score,
@@ -618,7 +618,7 @@ def api_new_attempts(request):
                 "student": a.student.full_name,
                 "class": a.student.school_class.name,
                 "variant": a.variant.number,
-                "finished_at": a.finished_at.strftime("%d.%m %H:%M"),
+                "finished_at": timezone.localtime(a.finished_at).strftime("%d.%m %H:%M"),
                 "grade": a.grade,
                 "url": reverse("admin_attempt_detail", args=[a.id]),
             }

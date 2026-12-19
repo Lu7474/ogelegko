@@ -1,7 +1,11 @@
+import io
 import json
+from datetime import UTC, datetime
 
 from django.contrib.auth.models import User
 from django.test import Client, TestCase
+from docx import Document
+from openpyxl import load_workbook
 
 from ..models import Answer, Attempt, ExamType, SchoolClass, Student, Task, Variant
 
@@ -199,3 +203,44 @@ class BulkGradeTests(TestCase):
         self.assertEqual(self.answer.awarded_points, 2)
         self.attempt.refresh_from_db()
         self.assertEqual(self.attempt.score, 2)
+
+
+class LocalTimeInReportsTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        User.objects.create_user("admin_tz", password="pass", is_staff=True)
+        self.client.login(username="admin_tz", password="pass")
+
+        school_class = SchoolClass.objects.create(name="9Е", exam_type=ExamType.OGE)
+        self.student = Student(full_name="Поздний Ученик", school_class=school_class)
+        self.student.set_password("pass")
+        self.student.save()
+
+        variant = Variant.objects.create(number="tz_v1", exam_type=ExamType.OGE)
+        attempt = Attempt.objects.create(student=self.student, variant=variant, is_finished=True, grade="4")
+        # 02.05.2026 01:30 in Moscow is still 01.05 in UTC
+        Attempt.objects.filter(id=attempt.id).update(finished_at=datetime(2026, 5, 1, 22, 30, tzinfo=UTC))
+
+    def test_excel_export_uses_local_time(self):
+        resp = self.client.get("/admin/export/")
+
+        sheet = load_workbook(io.BytesIO(resp.content)).active
+        values = [cell.value for row in sheet.iter_rows() for cell in row]
+        self.assertIn("02.05.2026 01:30", values)
+
+    def test_docx_export_uses_local_date(self):
+        resp = self.client.get("/admin/export/docx/")
+
+        table = Document(io.BytesIO(resp.content)).tables[-1]
+        self.assertIn("02.05.2026", [row.cells[1].text for row in table.rows])
+
+    def test_notifications_use_local_time(self):
+        resp = self.client.get("/admin/api/new-attempts/", {"since": "2026-01-01T00:00:00Z"})
+
+        self.assertEqual([a["finished_at"] for a in resp.json()["attempts"]], ["02.05 01:30"])
+
+    def test_student_chart_uses_local_date(self):
+        resp = self.client.get(f"/admin/students/{self.student.id}/stats/")
+
+        self.assertContains(resp, "02.05.2026")
+        self.assertNotContains(resp, "01.05.2026")

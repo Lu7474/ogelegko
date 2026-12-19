@@ -10,6 +10,7 @@ from django.core.paginator import Paginator
 from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from ..models import Attempt, SchoolClass, Student, Variant
@@ -304,7 +305,7 @@ def export_results(request):
                 a.student.school_class.name,
                 a.student.school_class.get_exam_type_display(),
                 a.variant.number,
-                a.finished_at.strftime("%d.%m.%Y %H:%M") if a.finished_at else "",
+                timezone.localtime(a.finished_at).strftime("%d.%m.%Y %H:%M") if a.finished_at else "",
                 a.score,
                 a.max_score,
                 f"{pct}%",
@@ -462,7 +463,7 @@ def export_results_docx(request):
         row_cells = table.add_row().cells
 
         row_cells[0].text = a.student.full_name
-        row_cells[1].text = a.finished_at.strftime("%d.%m.%Y") if a.finished_at else ""
+        row_cells[1].text = timezone.localtime(a.finished_at).strftime("%d.%m.%Y") if a.finished_at else ""
         row_cells[2].text = a.variant.number
 
         for i, task in enumerate(tasks):
