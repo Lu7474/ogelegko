@@ -304,3 +304,26 @@ class VariantPrintTests(TestCase):
         resp = self.client.post("/admin/variants/print-zip/", {"ids": [self.variant.id]})
 
         self.assertEqual(resp.status_code, 200)
+
+
+class VariantMaxAttemptsFieldTests(TestCase):
+    def setUp(self):
+        self.client = _admin_client()
+
+    def _assert_field_value(self, url, value):
+        self.assertContains(self.client.get(url), f'name="max_attempts" value="{value}"')
+
+    def test_edit_form_keeps_unlimited_attempts(self):
+        variant = _make_variant("unlimited_v")
+        Variant.objects.filter(id=variant.id).update(max_attempts=0)
+
+        self._assert_field_value(f"/admin/variants/{variant.id}/edit/", 0)
+
+    def test_edit_form_shows_saved_limit(self):
+        variant = _make_variant("limited_v")
+        Variant.objects.filter(id=variant.id).update(max_attempts=5)
+
+        self._assert_field_value(f"/admin/variants/{variant.id}/edit/", 5)
+
+    def test_add_form_suggests_three_attempts(self):
+        self._assert_field_value("/admin/variants/add/", 3)
