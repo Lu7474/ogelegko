@@ -1,5 +1,8 @@
+import io
+
 from django.contrib.auth.models import User
 from django.test import Client, TestCase
+from docx import Document
 
 from ..models import Answer, Attempt, ExamType, SchoolClass, Student, Task, TaskSource, Variant
 
@@ -275,3 +278,29 @@ class VariantBulkTests(TestCase):
     def test_bulk_delete_get_not_allowed(self):
         resp = self.client.get("/admin/variants/bulk-delete/")
         self.assertEqual(resp.status_code, 405)
+
+
+class VariantPrintTests(TestCase):
+    def setUp(self):
+        self.client = _admin_client()
+        self.variant = _make_variant("print_v")
+        # created out of order to check sorting
+        for number in ("20", "19.2", "2", "19.1", "1", "19"):
+            Task.objects.create(
+                variant=self.variant, number=number, text=f"Условие {number}", correct_answer="5"
+            )
+
+    def test_print_variant_with_dotted_task_numbers(self):
+        resp = self.client.get(f"/admin/variants/{self.variant.id}/print/teacher/")
+
+        self.assertEqual(resp.status_code, 200)
+        document = Document(io.BytesIO(resp.content))
+        headings = [p.text.split()[0] for p in document.paragraphs if "Условие" in p.text]
+        self.assertEqual(headings, ["1.", "2.", "19.", "19.1.", "19.2.", "20."])
+        answer_table = [row.cells[0].text for row in document.tables[-1].rows][1:]
+        self.assertEqual(answer_table, ["1", "2", "19", "19.1", "19.2"])
+
+    def test_print_zip_with_dotted_task_numbers(self):
+        resp = self.client.post("/admin/variants/print-zip/", {"ids": [self.variant.id]})
+
+        self.assertEqual(resp.status_code, 200)

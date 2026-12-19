@@ -327,6 +327,11 @@ def _strip_answer_placeholder(html):
     return str(soup)
 
 
+def _number_key(number):
+    """Sort key for task numbers such as "7" or "19.1"."""
+    return tuple(int(part) if part.isdigit() else 0 for part in number.split("."))
+
+
 def build_variant_docx(variant, include_answers):
     """Строит docx-документ для варианта. Возвращает BytesIO.
 
@@ -397,17 +402,14 @@ def build_variant_docx(variant, include_answers):
     _sp(sub, before=0, after=3)
     _run(sub, variant.get_exam_type_display(), size=Pt(10))
 
-    tasks = sorted(
-        variant.tasks.all(),
-        key=lambda t: int(t.number) if t.number.isdigit() else 0,
-    )
+    tasks = sorted(variant.tasks.all(), key=lambda t: _number_key(t.number))
 
     printed_ctx_hashes: set = set()
     part1_printed = False
     part2_printed = False
 
     for task in tasks:
-        task_num = int(task.number) if task.number.isdigit() else 0
+        task_num = _number_key(task.number)[0]
 
         if task_num >= 20 and not part2_printed:
             part2_printed = True
@@ -481,7 +483,7 @@ def build_variant_docx(variant, include_answers):
             except Exception:
                 logger.warning("Не удалось вставить картинку задания %s", task.number)
 
-    auto_tasks = [t for t in tasks if int(t.number) < 20 if t.number.isdigit()]
+    auto_tasks = [t for t in tasks if _number_key(t.number)[0] < 20]
     if not auto_tasks:
         auto_tasks = tasks
     if auto_tasks and include_answers:
