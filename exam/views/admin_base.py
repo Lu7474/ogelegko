@@ -13,7 +13,7 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from ..models import Attempt, SchoolClass, Student, Variant
+from ..models import REVIEW_VARIANT_PREFIX, Attempt, SchoolClass, Student, Variant
 
 logger = logging.getLogger(__name__)
 
@@ -118,8 +118,8 @@ def admin_logout(request):
 def dashboard(request):
     stats = {
         "students_count": Student.objects.count(),
-        "variants_count": Variant.objects.count(),
-        "attempts_count": Attempt.objects.filter(is_finished=True).count(),
+        "variants_count": Variant.objects.exclude(number__startswith=REVIEW_VARIANT_PREFIX).count(),
+        "attempts_count": Attempt.objects.filter(is_finished=True).exclude_review().count(),
         "classes_count": SchoolClass.objects.count(),
     }
     recent_attempts = (
@@ -133,7 +133,7 @@ def dashboard(request):
     classes = SchoolClass.objects.filter(is_active=True).annotate(student_count=Count("students"))
     class_stats_list = []
     for sc in classes:
-        attempts_qs = Attempt.objects.filter(student__school_class=sc, is_finished=True)
+        attempts_qs = Attempt.objects.filter(student__school_class=sc, is_finished=True).exclude_review()
         attempts_count = attempts_qs.count()
         if attempts_count > 0:
             percentages = [
@@ -230,6 +230,7 @@ def export_results(request):
 
     attempts = (
         Attempt.objects.filter(is_finished=True)
+        .exclude_review()
         .select_related("student", "student__school_class", "variant")
         .annotate(
             pending_count=Count(
@@ -366,6 +367,7 @@ def export_results_docx(request):
 
     attempts = (
         Attempt.objects.filter(is_finished=True)
+        .exclude_review()
         .select_related("student", "student__school_class", "variant")
         .prefetch_related("answers__task")
         .order_by("student__school_class__name", "student__full_name")

@@ -458,10 +458,14 @@ def results_view(request, attempt_id):
     )
 
     exam_type = attempt.variant.exam_type
-    grade_display = get_grade_display(exam_type, attempt.grade)
-    grade_phrase = _grade_phrase(exam_type, attempt.grade, attempt.score)
-    hero_css_class = f"grade-{attempt.grade}" if attempt.grade in ("2", "3", "4", "5") else ""
-    next_step_cta = _NEXT_STEP_CTA.get(attempt.grade, "Ещё один вариант — закрепить результат.")
+    grade = attempt.grade_label
+    if attempt.is_review:
+        grade_display = "Тренировка — без оценки"
+    else:
+        grade_display = get_grade_display(exam_type, grade)
+    grade_phrase = _grade_phrase(exam_type, grade, attempt.score)
+    hero_css_class = f"grade-{grade}" if grade in ("2", "3", "4", "5") else ""
+    next_step_cta = _NEXT_STEP_CTA.get(grade, "Ещё один вариант — закрепить результат.")
 
     return render(
         request,
@@ -518,10 +522,10 @@ def retry_mistakes(request, attempt_id):
 
         from ..models import TaskImage
 
-        for i, task in enumerate(wrong_tasks, start=1):
+        for task in wrong_tasks:
             new_task = Task(
                 variant=review_variant,
-                number=i,
+                number=task.number,
                 text=task.text,
                 correct_answer=task.correct_answer,
                 source=task.source,
@@ -617,13 +621,14 @@ def profile_view(request):
     weak_spots = []
 
     attempts_list = list(attempts)
-    if attempts_list:
-        percentages = [a.percentage for a in attempts_list]
+    graded = [a for a in attempts_list if not a.is_review]
+    if graded:
+        percentages = [a.percentage for a in graded]
         avg_percentage = round(sum(percentages) / len(percentages))
         level_label = _level_label(avg_percentage)
         level_css = _level_css_class(avg_percentage)
         trend = _trend(percentages)
-        last_grade = attempts_list[0].grade
+        last_grade = graded[0].grade
         next_step = _NEXT_STEP_PHRASES.get(last_grade, "Продолжайте тренироваться.")
 
         if len(percentages) >= 3:
@@ -634,13 +639,13 @@ def profile_view(request):
                 weak_spots.append("Стабильный прогресс")
 
         exam_type = student.exam_type
-        last = attempts_list[0]
+        last = graded[0]
         if last.max_score and exam_type in ("oge", "ege_base"):
             t = 15 if exam_type == "oge" else 12
             grade4_threshold_pct = round(t / last.max_score * 100)
 
     chart_data = []
-    for a in reversed(attempts_list):
+    for a in reversed(graded):
         chart_data.append(
             {
                 "variant": a.variant.number,
@@ -656,6 +661,7 @@ def profile_view(request):
         {
             "student": student,
             "attempts": attempts_list,
+            "graded_count": len(graded),
             "avg_percentage": avg_percentage,
             "level_label": level_label,
             "level_css": level_css,

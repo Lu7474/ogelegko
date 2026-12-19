@@ -11,7 +11,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from ..models import Answer, Attempt, ExamType, SchoolClass, Student
+from ..models import REVIEW_VARIANT_PREFIX, Answer, Attempt, ExamType, SchoolClass, Student
 from ..utils import compute_task_stats, normalize_full_name
 from .admin_base import _safe_int, admin_required
 
@@ -133,7 +133,7 @@ def class_stats(request, class_id):
     all_percentages = []
 
     for student in students:
-        student_attempts = attempts_by_student[student.id]
+        student_attempts = [a for a in attempts_by_student[student.id] if not a.is_review]
         count = len(student_attempts)
         total_attempts += count
 
@@ -259,7 +259,11 @@ def student_list(request):
     class_filter = request.GET.get("class", "")
     has_pending = request.GET.get("has_pending", "")
     students = Student.objects.select_related("school_class").annotate(
-        attempts_count=Count("attempts", filter=Q(attempts__is_finished=True))
+        attempts_count=Count(
+            "attempts",
+            filter=Q(attempts__is_finished=True)
+            & ~Q(attempts__variant__number__startswith=REVIEW_VARIANT_PREFIX),
+        )
     )
     if class_filter:
         filter_id = _safe_int(class_filter)
@@ -471,9 +475,10 @@ def student_stats(request, student_id):
         .order_by("-finished_at")
     )
 
+    graded = [a for a in attempts if not a.is_review]
     avg_percentage = None
-    if attempts:
-        percentages = [round(a.score / a.max_score * 100) if a.max_score else 0 for a in attempts]
+    if graded:
+        percentages = [round(a.score / a.max_score * 100) if a.max_score else 0 for a in graded]
         avg_percentage = round(sum(percentages) / len(percentages))
 
     chart_data = [
@@ -484,7 +489,7 @@ def student_stats(request, student_id):
             "max_score": a.max_score,
             "percentage": round(a.score / a.max_score * 100) if a.max_score else 0,
         }
-        for a in reversed(attempts)
+        for a in reversed(graded)
     ]
 
     # Аналитика по номерам заданий
@@ -515,6 +520,7 @@ def student_stats(request, student_id):
         {
             "student": student,
             "attempts": attempts,
+            "graded_count": len(graded),
             "avg_percentage": avg_percentage,
             "chart_data": json.dumps(chart_data),
             "task_perf_list": task_perf_list,
@@ -583,7 +589,7 @@ def attempt_grade_answer(request, answer_id):
                 "is_correct": answer.is_correct,
                 "score": attempt.score,
                 "max_score": attempt.max_score,
-                "grade": attempt.grade,
+                "grade": attempt.grade_label,
             }
         )
 
@@ -619,7 +625,7 @@ def api_new_attempts(request):
                 "class": a.student.school_class.name,
                 "variant": a.variant.number,
                 "finished_at": timezone.localtime(a.finished_at).strftime("%d.%m %H:%M"),
-                "grade": a.grade,
+                "grade": "" if a.is_review else a.grade,
                 "url": reverse("admin_attempt_detail", args=[a.id]),
             }
             for a in attempts

@@ -1,6 +1,8 @@
 import re
 from fractions import Fraction
 
+from .models import REVIEW_VARIANT_PREFIX
+
 
 def normalize_full_name(name: str) -> str:
     """Trim, collapse whitespace, title-case each word.
@@ -159,6 +161,7 @@ def compute_task_stats(answers_qs) -> dict:
     Returns: {task_number: {"tried": int, "correct": int}}
     """
     stats: dict = {}
+    answers_qs = answers_qs.exclude(attempt__variant__number__startswith=REVIEW_VARIANT_PREFIX)
     for answer in answers_qs.select_related("task").exclude(task__isnull=True):
         num = answer.task.number
         if num not in stats:
@@ -182,6 +185,10 @@ def get_grade_for_attempt(attempt) -> str:
     ОГЭ: если сумма баллов по заданиям 15–19 и 23–25 меньше 2 — оценка 2
     независимо от общего первичного балла.
     """
+    if attempt.is_review:
+        # a few repeated tasks cannot be graded on the full exam scale
+        return ""
+
     exam_type = attempt.variant.exam_type
 
     if exam_type == "oge":

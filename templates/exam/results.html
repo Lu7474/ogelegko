@@ -16,7 +16,7 @@
 
 <!-- Зона 1: Итог -->
 <div class="results-hero {{ hero_css_class }}">
-    <div class="grade-display {{ hero_css_class }}" id="gradeDisplay">{{ attempt.grade }}</div>
+    <div class="grade-display {{ hero_css_class }}" id="gradeDisplay">{% if attempt.is_review %}{{ attempt.correct_count }}/{{ attempt.total_count }}{% else %}{{ attempt.grade }}{% endif %}</div>
     <div class="grade-label">{{ grade_display }}</div>
     {% if grade_phrase %}
     <p class="grade-phrase">{{ grade_phrase }}</p>
@@ -95,7 +95,7 @@
             <tr>
                 <td>{{ pa.finished_at|human_date }}<span style="color:var(--text-muted);font-size:0.8em;margin-left:5px;">{{ pa.finished_at|date:"H:i" }}</span></td>
                 <td>{{ pa.correct_count }}/{{ pa.total_count }} ({{ pa.percentage }}%)</td>
-                <td>{{ pa.grade }}</td>
+                <td>{{ pa.grade_label }}</td>
                 <td>{{ pa.duration_display }}</td>
             </tr>
             {% endfor %}
@@ -136,7 +136,7 @@
 {% block scripts %}
 <script>
 // Анимация счётчика оценки (один раз за сессию)
-const gradeStr = '{{ attempt.grade }}';
+const gradeStr = '{{ attempt.grade_label }}';
 const gradeNum = parseInt(gradeStr);
 const isSimpleGrade = ['2', '3', '4', '5'].includes(gradeStr);
 const sessionKey = 'results_animated_{{ attempt.id }}';

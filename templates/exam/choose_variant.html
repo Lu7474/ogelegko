@@ -54,7 +54,7 @@
 <div class="attempt-feed">
     {% for attempt in past_attempts %}
     <a href="{% url 'results' attempt.id %}"
-       class="attempt-row grade-{{ attempt.grade }}"
+       class="attempt-row grade-{{ attempt.grade_label }}"
        {% if forloop.counter > 5 %}data-hidden style="display:none"{% endif %}>
         <div class="attempt-row-main">
             <span class="attempt-variant">Вариант {{ attempt.variant.number }}</span>
@@ -62,7 +62,7 @@
         </div>
         <div class="attempt-row-right">
             <span class="attempt-result">{{ attempt.correct_count }}/{{ attempt.total_count }} · {{ attempt.percentage }}%</span>
-            <span class="attempt-grade grade-badge-{{ attempt.grade }}">{{ attempt.grade }}</span>
+            <span class="attempt-grade grade-badge-{{ attempt.grade_label }}">{{ attempt.grade_label }}</span>
             <span class="attempt-arrow">→</span>
         </div>
     </a>

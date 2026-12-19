@@ -169,6 +169,16 @@ class Task(models.Model):
         return ""
 
 
+# Variants made by "repeat mistakes" are named with this prefix (see student.retry_mistakes)
+REVIEW_VARIANT_PREFIX = "ошибки_"
+
+
+class AttemptQuerySet(models.QuerySet):
+    def exclude_review(self):
+        """Drop "repeat mistakes" attempts: they are training, not exams."""
+        return self.exclude(variant__number__startswith=REVIEW_VARIANT_PREFIX)
+
+
 class Attempt(models.Model):
     student = models.ForeignKey(
         Student, on_delete=models.CASCADE, verbose_name="Ученик", related_name="attempts"
@@ -182,6 +192,8 @@ class Attempt(models.Model):
     score = models.PositiveIntegerField("Первичный балл", default=0)
     max_score = models.PositiveIntegerField("Максимальный балл", default=0)
     grade = models.CharField("Оценка", max_length=20, blank=True)
+
+    objects = AttemptQuerySet.as_manager()
 
     class Meta:
         verbose_name = "Попытка"
@@ -222,6 +234,15 @@ class Attempt(models.Model):
         if self.max_score == 0:
             return 0
         return round(self.score / self.max_score * 100)
+
+    @property
+    def is_review(self):
+        return self.variant.number.startswith(REVIEW_VARIANT_PREFIX)
+
+    @property
+    def grade_label(self):
+        """Grade to show; a training attempt has none, even if one was stored earlier."""
+        return "тренировка" if self.is_review else self.grade
 
 
 class CatalogImportSession(models.Model):

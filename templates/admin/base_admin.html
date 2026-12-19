@@ -103,7 +103,7 @@ document.addEventListener('click', function(e){
             return '<a href="' + a.url + '" class="notif-item">' +
                 '<div class="notif-item-name">' + a.student + '</div>' +
                 '<div class="notif-item-meta">' + a['class'] + ' · Вариант ' + a.variant +
-                ' · Оценка ' + a.grade + ' · ' + a.finished_at + '</div>' +
+                (a.grade ? ' · Оценка ' + a.grade : ' · тренировка') + ' · ' + a.finished_at + '</div>' +
                 '</a>';
         }).join('');
     }
