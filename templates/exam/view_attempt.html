@@ -21,11 +21,14 @@
 </a>
 
 {% for answer in answers %}
-<div class="task-block {% if answer.is_correct %}task-correct{% else %}task-wrong{% endif %}">
+<div class="task-block {% if answer.is_correct is None %}task-pending{% elif answer.is_correct %}task-correct{% else %}task-wrong{% endif %}">
     <h3>
         Задание {{ answer.task.number }}
-        <span class="dot-inline {% if answer.is_correct %}dot-correct{% else %}dot-wrong{% endif %}">
-            {% if answer.is_correct %}
+        <span class="dot-inline {% if answer.is_correct is None %}dot-pending{% elif answer.is_correct %}dot-correct{% else %}dot-wrong{% endif %}">
+            {% if answer.is_correct is None %}
+            <i data-lucide="clock" aria-hidden="true"></i>
+            <span>на проверке</span>
+            {% elif answer.is_correct %}
             <i data-lucide="check" aria-hidden="true"></i>
             {% else %}
             <i data-lucide="x" aria-hidden="true"></i>

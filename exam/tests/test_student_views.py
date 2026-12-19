@@ -91,6 +91,19 @@ class ViewAttemptTests(TestCase):
         resp = self.client.get(f"/attempt/{unfinished.id}/")
         self.assertEqual(resp.status_code, 404)
 
+    def test_view_attempt_shows_ungraded_task_as_pending(self):
+        manual = Task.objects.create(
+            variant=self.variant, number=2, text="Докажите", correct_answer="", points=2, manual_grading=True
+        )
+        Answer.objects.create(attempt=self.attempt, task=manual, student_answer="решение", is_correct=None)
+
+        resp = self.client.get(f"/attempt/{self.attempt.id}/")
+
+        self.assertContains(resp, "task-pending", count=1)
+        self.assertContains(resp, "на проверке", count=1)
+        self.assertContains(resp, "task-correct", count=1)
+        self.assertNotContains(resp, "task-wrong")
+
 
 class ChooseVariantTests(TestCase):
     def setUp(self):
