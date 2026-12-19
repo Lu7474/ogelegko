@@ -52,6 +52,17 @@ class ParserError(Exception):
     pass
 
 
+# For a browser "<" right before a letter opens a tag, so "0<x<5" hides the rest
+# of a condition. Matches such a sign when no complete tag follows it.
+_STRAY_LT_RE = re.compile(
+    r"""<(?=/?[a-z])
+        (?!/?[a-z][-\w:.]*
+           (?:\s+[a-z_:][-\w:.]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*
+           \s*/?>)""",
+    re.IGNORECASE | re.ASCII | re.VERBOSE,
+)
+
+
 def sanitize_html(html):
     """Удаляет опасные теги и атрибуты из HTML (XSS-защита)."""
     # Удаляем опасные теги целиком (с содержимым)
@@ -79,7 +90,7 @@ def sanitize_html(html):
     )
     # Удаляем data: в src (кроме data:image)
     html = re.sub(r'src\s*=\s*["\']?\s*data\s*:(?!image/)', 'src="data:removed', html, flags=re.IGNORECASE)
-    return html
+    return _STRAY_LT_RE.sub("&lt;", html)
 
 
 _thread_local = threading.local()

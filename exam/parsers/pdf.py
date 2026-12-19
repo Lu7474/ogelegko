@@ -5,6 +5,7 @@ from django.core.cache import cache
 from django.db import transaction
 
 from ..models import CatalogImportSession, CatalogTask, Task, TaskSource, Variant
+from .sdamgia import sanitize_html
 
 logger = logging.getLogger(__name__)
 
@@ -187,6 +188,7 @@ def _process_pdf_print_solve(pdf_path, exam_type, do_catalog, do_variants, sessi
         for block_idx, block in enumerate(blocks):
             page_num = block["page_num"]
             shared_ctx = _pdf_clean_context(block["context"]) if block["context"] else ""
+            shared_ctx = sanitize_html(shared_ctx)
             variant_num = f"{pdf_stem} В{block_idx + 1}"
 
             embedded = page_images.get(page_num, [])
@@ -215,7 +217,7 @@ def _process_pdf_print_solve(pdf_path, exam_type, do_catalog, do_variants, sessi
                     obj = CatalogTask(
                         task_number=task_number,
                         exam_type=exam_type,
-                        text=full_task_text,
+                        text=sanitize_html(full_task_text),
                         correct_answer="",
                         source=TaskSource.PRINT_SOLVE,
                         manual_grading=True,
@@ -263,7 +265,7 @@ def _process_pdf_print_solve(pdf_path, exam_type, do_catalog, do_variants, sessi
                         task = Task(
                             variant=variant,
                             number=str(task_number),
-                            text=task_text.strip(),
+                            text=sanitize_html(task_text.strip()),
                             correct_answer="",
                             source=TaskSource.PRINT_SOLVE,
                             manual_grading=True,
@@ -310,7 +312,7 @@ def _process_pdf_universal(pdf_path, exam_type, session):
             obj = CatalogTask(
                 task_number=None,
                 exam_type=exam_type,
-                text=text,
+                text=sanitize_html(text),
                 correct_answer="",
                 source=TaskSource.PRINT_SOLVE,
                 manual_grading=True,
