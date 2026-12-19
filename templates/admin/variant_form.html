@@ -216,11 +216,17 @@ document.querySelectorAll('textarea[oninput="updatePreview(this)"]').forEach(upd
 
 // Используем максимальный существующий номер задания (не количество),
 // чтобы избежать коллизий с нумерацией из каталога (5, 12, 18…)
-let taskCount = Math.max(0, ...Array.from(document.querySelectorAll('.task-form-block'))
-    .map(b => parseInt(b.dataset.index) || 0));
+function maxTaskNumber() {
+    return Math.max(0, ...Array.from(document.querySelectorAll('.task-form-block'))
+        .map(b => parseInt(b.dataset.index) || 0));
+}
+
+// Сервер находит сохранённое задание по номеру, поэтому номер удалённого задания
+// нельзя отдавать новому: к нему прицепились бы чужие картинка и ответы учеников
+const savedMaxNumber = maxTaskNumber();
 
 document.getElementById('addTask').addEventListener('click', function() {
-    taskCount++;
+    const taskCount = Math.max(savedMaxNumber, maxTaskNumber()) + 1;
     const html = `
     <div class="task-form-block" data-index="${taskCount}">
         <h3>Задание <span class="task-num">${taskCount}</span>
@@ -277,7 +283,8 @@ document.getElementById('addTask').addEventListener('click', function() {
 document.getElementById('tasksContainer').addEventListener('click', function(e) {
     if (e.target.classList.contains('remove-task')) {
         e.target.closest('.task-form-block').remove();
-        // Перенумерация
+        {% if not variant %}
+        // Перенумерация — только для нового варианта, у сохранённых заданий номера не меняются
         document.querySelectorAll('.task-form-block').forEach((block, i) => {
             const num = i + 1;
             block.dataset.index = num;
@@ -286,7 +293,7 @@ document.getElementById('tasksContainer').addEventListener('click', function(e) 
                 el.name = el.name.replace(/task_\d+_/, `task_${num}_`);
             });
         });
-        taskCount = document.querySelectorAll('.task-form-block').length;
+        {% endif %}
     }
 });
 </script>

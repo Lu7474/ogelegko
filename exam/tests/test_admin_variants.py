@@ -1,7 +1,7 @@
 from django.contrib.auth.models import User
 from django.test import Client, TestCase
 
-from ..models import Attempt, ExamType, SchoolClass, Student, Task, TaskSource, Variant
+from ..models import Answer, Attempt, ExamType, SchoolClass, Student, Task, TaskSource, Variant
 
 
 def _admin_client(username="adm_var"):
@@ -91,6 +91,70 @@ class VariantEditTests(TestCase):
     def test_get_edit_returns_200(self):
         resp = self.client.get(f"/admin/variants/{self.variant.id}/edit/")
         self.assertEqual(resp.status_code, 200)
+
+
+class VariantEditTasksTests(TestCase):
+    """Editing must keep images and student answers attached to their own tasks."""
+
+    def setUp(self):
+        self.client = _admin_client(username="adm_var_tasks")
+        self.variant = _make_variant("tasks_v1")
+
+    def _add_tasks(self, *numbers):
+        return {
+            n: Task.objects.create(
+                variant=self.variant, number=n, text=f"T{n}", correct_answer=n, image=f"tasks/{n}.png"
+            )
+            for n in numbers
+        }
+
+    def _finish_attempt(self, tasks):
+        cls = SchoolClass.objects.create(name="9Т", exam_type=ExamType.OGE)
+        student = Student.objects.create(full_name="Тестов Тест", school_class=cls, password_hash="x")
+        attempt = Attempt.objects.create(student=student, variant=self.variant, is_finished=True)
+        for number, task in tasks.items():
+            Answer.objects.create(attempt=attempt, task=task, student_answer=number, is_correct=True)
+
+    def _post(self, *numbers, variant_number="tasks_v1", prefix="T"):
+        data = {"number": variant_number, "exam_type": ExamType.OGE, "max_attempts": "3"}
+        for n in numbers:
+            data[f"task_{n}_text"] = f"{prefix}{n}"
+            data[f"task_{n}_answer"] = n
+            data[f"task_{n}_source"] = TaskSource.MANUAL
+            data[f"task_{n}_points"] = "1"
+        return self.client.post(f"/admin/variants/{self.variant.id}/edit/", data)
+
+    def _state(self):
+        return list(self.variant.tasks.order_by("id").values_list("id", "number", "text", "image"))
+
+    def test_remove_middle_task_keeps_others_intact(self):
+        self._add_tasks("1", "2", "3", "4")
+        expected = [row for row in self._state() if row[1] != "2"]
+        resp = self._post("1", "3", "4")
+        self.assertRedirects(resp, "/admin/variants/", fetch_redirect_response=False)
+        self.assertEqual(self._state(), expected)
+
+    def test_rejected_removal_changes_nothing(self):
+        self._finish_attempt(self._add_tasks("1", "2", "3"))
+        before = self._state()
+        resp = self._post("1", "3", "4", variant_number="renamed", prefix="changed")
+        self.assertContains(resp, "Нельзя удалить задания")
+        self.assertEqual(self._state(), before)
+        self.variant.refresh_from_db()
+        self.assertEqual(self.variant.number, "tasks_v1")
+
+    def test_fractional_numbers_survive_and_update(self):
+        tasks = self._add_tasks("1", "19.1", "19.2")
+        resp = self._post("1", "19.1", "19.2", prefix="new")
+        self.assertRedirects(resp, "/admin/variants/", fetch_redirect_response=False)
+        self.assertEqual(self._state(), [(t.id, n, f"new{n}", f"tasks/{n}.png") for n, t in tasks.items()])
+
+    def test_edit_page_does_not_renumber_saved_tasks(self):
+        self._add_tasks("1", "19.1")
+        edit_page = self.client.get(f"/admin/variants/{self.variant.id}/edit/")
+        self.assertContains(edit_page, 'name="task_19.1_answer"')
+        self.assertNotContains(edit_page, "block.dataset.index = num")
+        self.assertContains(self.client.get("/admin/variants/add/"), "block.dataset.index = num")
 
 
 class VariantDeleteTests(TestCase):

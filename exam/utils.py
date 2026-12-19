@@ -30,7 +30,7 @@ def normalize_answer(answer: str) -> str:
         try:
             frac = Fraction(answer)
             return str(float(frac))
-        except (ValueError, ZeroDivisionError):
+        except (ValueError, ZeroDivisionError, OverflowError):
             pass
 
     # Попробуем как число
@@ -40,7 +40,8 @@ def normalize_answer(answer: str) -> str:
         if num == int(num):
             return str(int(num))
         return str(num)
-    except ValueError:
+    except (ValueError, OverflowError):
+        # OverflowError: "inf", "1e999" or a number too long for float
         pass
 
     # Иначе возвращаем как есть (в нижнем регистре)

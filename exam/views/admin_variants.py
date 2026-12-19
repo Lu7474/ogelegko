@@ -5,7 +5,7 @@ import uuid
 import zipfile
 
 from django.core.cache import cache
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -89,11 +89,21 @@ def _update_variant_tasks(variant, request):
     """Обновляет задания существующего варианта без удаления (сохраняет ответы учеников)."""
     import re as _re
 
-    indices = sorted(
-        {int(m.group(1)) for key in request.POST for m in [_re.match(r"^task_(\d+)_answer$", key)] if m}
-    )
-    task_numbers_in_form = set()
-    for task_index in indices:
+    # Task numbers are strings and may be fractional ("19.1"); keep the form order.
+    form_numbers = [m.group(1) for key in request.POST for m in [_re.match(r"^task_(.+)_answer$", key)] if m]
+    task_numbers_in_form = {
+        n
+        for n in form_numbers
+        if request.POST.get(f"task_{n}_answer", "").strip() or request.POST.get(f"task_{n}_manual_grading")
+    }
+
+    # Must run before any write: a rejected form must not change the tasks.
+    to_delete = variant.tasks.exclude(number__in=task_numbers_in_form)
+    if to_delete.filter(answers__attempt__is_finished=True).exists():
+        return "Нельзя удалить задания, по которым уже есть завершённые попытки. Сначала удалите все попытки по этому варианту."
+    to_delete.delete()
+
+    for task_index in form_numbers:
         text = sanitize_html(request.POST.get(f"task_{task_index}_text", "").strip())
         answer = request.POST.get(f"task_{task_index}_answer", "").strip()
         source = request.POST.get(f"task_{task_index}_source", "manual")
@@ -109,11 +119,9 @@ def _update_variant_tasks(variant, request):
             source = "manual"
 
         if answer or manual_grading:
-            number_str = str(task_index)
-            task_numbers_in_form.add(number_str)
             task, _ = Task.objects.update_or_create(
                 variant=variant,
-                number=number_str,
+                number=task_index,
                 defaults={
                     "text": text,
                     "correct_answer": answer,
@@ -130,10 +138,6 @@ def _update_variant_tasks(variant, request):
                 task.shared_context_image = shared_context_image
                 task.save(update_fields=["shared_context_image"])
 
-    to_delete = variant.tasks.exclude(number__in=task_numbers_in_form)
-    if to_delete.filter(answers__attempt__is_finished=True).exists():
-        return "Нельзя удалить задания, по которым уже есть завершённые попытки. Сначала удалите все попытки по этому варианту."
-    to_delete.delete()
     return None
 
 
@@ -188,12 +192,12 @@ def variant_edit(request, variant_id):
                 variant.number = number
                 variant.exam_type = exam_type
                 variant.max_attempts = max_attempts
-                variant.save()
-
-                update_error = _update_variant_tasks(variant, request)
-                if update_error:
-                    error = update_error
-                else:
+                with transaction.atomic():
+                    variant.save()
+                    error = _update_variant_tasks(variant, request)
+                    if error:
+                        transaction.set_rollback(True)
+                if not error:
                     return redirect("admin_variants")
             except IntegrityError:
                 error = f"Вариант с номером '{number}' уже существует"

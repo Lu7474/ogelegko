@@ -76,6 +76,11 @@ class CheckAnswerTests(TestCase):
     def test_pi_wrong_coeff(self):
         self.assertFalse(check_answer("28", "27π"))
 
+    def test_overflowing_numbers_do_not_crash(self):
+        for value in ("inf", "-inf", "nan", "1e999", "9" * 400, "9" * 400 + "/1"):
+            with self.subTest(value=value[:10]):
+                self.assertFalse(check_answer(value, "42"))
+
 
 class StripUnitTests(TestCase):
     def test_mm(self):
