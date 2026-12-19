@@ -537,6 +537,7 @@ class SdamgiaParser:
                     "correct_answer": "",
                     "image_data": None,
                     "source_id": pid,
+                    "error": str(e),
                 }
 
         jobs = [(i, dn, pid) for i, (dn, pid) in enumerate(problem_ids, start=1)]
@@ -680,6 +681,10 @@ def import_variant_to_catalog(url, session=None):
                 duplicate += 1
                 continue
 
+            if td.get("error"):
+                errors.append(f"Задание №{td['number']} (ID {problem_id}) не загрузилось: {td['error']}")
+                continue
+
             try:
                 task_num_int = int(str(td["number"]).split(".")[0])
             except (ValueError, TypeError):
@@ -744,11 +749,14 @@ def import_variant_from_sdamgia(url, variant_number=None):
     if Variant.objects.filter(number=variant_number).exists():
         return None, [f"Вариант с номером '{variant_number}' уже существует"]
 
+    failed = [str(td["number"]) for td in data["tasks"] if td.get("error")]
+
     try:
         with transaction.atomic():
             variant = Variant.objects.create(
                 number=variant_number,
                 exam_type=data["exam_type"],
+                is_active=not failed,
             )
 
             exam_type = data["exam_type"]
@@ -793,13 +801,18 @@ def import_variant_from_sdamgia(url, variant_number=None):
                     task.image.save(img["filename"], ContentFile(img["content"]), save=False)
                 task.save()
 
-                if manual:
+                if manual and not td.get("error"):
                     no_answer.append(td["number"])
 
     except Exception as e:
         logger.exception("Ошибка сохранения варианта в БД")
         return None, [f"Ошибка сохранения: {e}"]
 
+    if failed:
+        errors.append(
+            f"Не загрузились задания №{', '.join(failed)}. Вариант сохранён скрытым: "
+            "заполните их вручную или удалите вариант и импортируйте заново."
+        )
     if no_answer:
         errors.append(
             f"Задания с ручной проверкой: {', '.join(map(str, no_answer))}. Учитель проверяет вручную."
