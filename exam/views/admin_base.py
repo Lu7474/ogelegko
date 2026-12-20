@@ -1,5 +1,6 @@
 import datetime
 import logging
+from collections import defaultdict
 from functools import wraps
 
 from django.conf import settings as django_settings
@@ -137,20 +138,22 @@ def dashboard(request):
     classes = (
         SchoolClass.objects.filter(is_active=True).annotate(student_count=Count("students")).order_by("name")
     )
+    # one query for all classes; the percentages are rounded here, not in SQL,
+    # because the two round halves differently
+    percentages = defaultdict(list)
+    for class_id, score, max_score in (
+        Attempt.objects.filter(is_finished=True, student__school_class__is_active=True)
+        .exclude_review()
+        .values_list("student__school_class_id", "score", "max_score")
+    ):
+        percentages[class_id].append(round(score / max_score * 100) if max_score else 0)
+
     class_stats_list = []
     for sc in classes:
-        attempts_qs = Attempt.objects.filter(student__school_class=sc, is_finished=True).exclude_review()
-        attempts_count = attempts_qs.count()
-        if attempts_count > 0:
-            percentages = [
-                round(a.score / a.max_score * 100) if a.max_score else 0
-                for a in attempts_qs.only("score", "max_score")
-            ]
-            avg_pct = round(sum(percentages) / len(percentages))
-        else:
-            avg_pct = None
+        results = percentages[sc.id]
+        avg_pct = round(sum(results) / len(results)) if results else None
         class_stats_list.append(
-            {"school_class": sc, "attempts_count": attempts_count, "avg_percentage": avg_pct}
+            {"school_class": sc, "attempts_count": len(results), "avg_percentage": avg_pct}
         )
 
     return render(

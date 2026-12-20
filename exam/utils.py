@@ -1,6 +1,8 @@
 import re
 from fractions import Fraction
 
+from django.db.models import Count, Q
+
 from .exam_spec import EXAMS
 from .models import REVIEW_VARIANT_PREFIX
 
@@ -95,18 +97,15 @@ def compute_task_stats(answers_qs) -> dict:
 
     Returns: {task_number: {"tried": int, "correct": int}}
     """
-    stats: dict = {}
-    answers_qs = answers_qs.exclude(attempt__variant__number__startswith=REVIEW_VARIANT_PREFIX)
-    # an answer still waiting for the teacher is neither right nor wrong yet
-    answers_qs = answers_qs.exclude(is_correct__isnull=True)
-    for answer in answers_qs.select_related("task").exclude(task__isnull=True):
-        num = answer.task.number
-        if num not in stats:
-            stats[num] = {"tried": 0, "correct": 0}
-        stats[num]["tried"] += 1
-        if answer.is_correct is True:
-            stats[num]["correct"] += 1
-    return stats
+    rows = (
+        answers_qs.exclude(attempt__variant__number__startswith=REVIEW_VARIANT_PREFIX)
+        # an answer still waiting for the teacher is neither right nor wrong yet
+        .exclude(is_correct__isnull=True)
+        .values("task__number")
+        .annotate(tried=Count("id"), correct=Count("id", filter=Q(is_correct=True)))
+        .order_by()
+    )
+    return {row["task__number"]: {"tried": row["tried"], "correct": row["correct"]} for row in rows}
 
 
 def get_grade_display(exam_type: str, grade: str) -> str:
