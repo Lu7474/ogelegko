@@ -39,7 +39,7 @@
     {% if manual_answers %}<p style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.09em;color:var(--text-muted);margin-bottom:10px;">Часть 1</p>{% endif %}
     <div class="answer-dots" style="margin-bottom:{% if manual_answers %}20px{% else %}0{% endif %}">
         {% for answer in auto_answers %}
-        <span class="dot {% if answer.is_correct is None %}dot-pending{% elif answer.is_correct %}dot-correct{% else %}dot-wrong{% endif %}" title="Задание {{ answer.task.number }}">{{ answer.task.number }}</span>
+        <span class="dot {% if answer.is_correct is None %}dot-pending{% elif answer.is_partial %}dot-partial{% elif answer.is_correct %}dot-correct{% else %}dot-wrong{% endif %}" title="Задание {{ answer.task.number }}">{{ answer.task.number }}</span>
         {% endfor %}
     </div>
     {% endif %}
@@ -48,7 +48,7 @@
     <p style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.09em;color:var(--text-muted);margin-bottom:10px;">Часть 2</p>
     <div class="answer-dots" style="margin-bottom:24px;">
         {% for answer in manual_answers %}
-        <span class="dot {% if answer.is_correct is None %}dot-pending{% elif answer.is_correct %}dot-correct{% else %}dot-wrong{% endif %}" title="Задание {{ answer.task.number }}">{{ answer.task.number }}</span>
+        <span class="dot {% if answer.is_correct is None %}dot-pending{% elif answer.is_partial %}dot-partial{% elif answer.is_correct %}dot-correct{% else %}dot-wrong{% endif %}" title="Задание {{ answer.task.number }}">{{ answer.task.number }}</span>
         {% endfor %}
     </div>
     <table class="table">
@@ -63,6 +63,8 @@
                 <td style="white-space:nowrap">
                     {% if answer.is_correct is None %}
                         <span class="status-badge status-pending"><i data-lucide="clock"></i> Ожидает проверки</span>
+                    {% elif answer.is_partial %}
+                        <span class="status-badge status-partial"><i data-lucide="circle-dot"></i> Частично: {{ answer.awarded_points }} из {{ answer.task.points }}</span>
                     {% elif answer.is_correct %}
                         <span class="status-badge status-correct"><i data-lucide="check"></i> Верно</span>
                     {% else %}

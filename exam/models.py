@@ -223,7 +223,9 @@ class Attempt(models.Model):
 
     @property
     def correct_count(self):
-        return self.answers.filter(is_correct=True).count()
+        # a task graded with only part of its points is not counted as solved
+        partial = models.F("task__points")
+        return self.answers.filter(is_correct=True).exclude(awarded_points__lt=partial).count()
 
     @property
     def total_count(self):
@@ -379,6 +381,11 @@ class Answer(models.Model):
         verbose_name = "Ответ"
         verbose_name_plural = "Ответы"
         unique_together = ["attempt", "task"]
+
+    @property
+    def is_partial(self):
+        """Graded by the teacher with some, but not all, of the points."""
+        return self.awarded_points is not None and 0 < self.awarded_points < self.task.points
 
     def __str__(self):
         return f"Задание {self.task.number}: {self.student_answer} ({'✓' if self.is_correct else '✗'})"
