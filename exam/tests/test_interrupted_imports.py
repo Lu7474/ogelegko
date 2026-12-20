@@ -35,6 +35,16 @@ class InterruptedImportTests(TestCase):
         self.session.refresh_from_db()
         self.assertEqual((self.session.status, self.session.notes), ("error", jobs.INTERRUPTED))
 
+    def test_progress_made_before_the_interruption_is_shown(self):
+        CatalogImportSession.objects.update(tasks_added=5, tasks_skipped=1, tasks_duplicate=2)
+        self.silent_for(3)
+
+        status = self.client.get(f"/admin/catalog/import-fipi/{self.job_id}/status/?json=1").json()
+
+        self.assertEqual(
+            [status[key] for key in ("status", "added", "skipped", "duplicate")], ["error", 5, 1, 2]
+        )
+
     def test_living_job_keeps_running(self):
         self.silent_for(1)
 

@@ -9,11 +9,13 @@ import tempfile
 from unittest.mock import MagicMock, patch
 
 from bs4 import BeautifulSoup
+from django.db import connection
 from django.test import SimpleTestCase, TestCase, override_settings
 
 from ..models import CatalogImportSession, CatalogTask, ExamType, TaskSource
 from ..parsers import fipi
 from ..parsers.sdamgia import ParserError
+from ..views.admin_catalog import _run_fipi_import_job
 
 PROJ = "A" * 32
 
@@ -126,7 +128,7 @@ class ImportTests(TestCase):
     def test_new_tasks_wait_for_the_teacher(self):
         self.run_import(self.task("g1", "Первое"), self.task("g2", "Второе"))
 
-        self.assertEqual((self.session.status, self.session.tasks_added), ("done", 2))
+        self.assertEqual(self.session.tasks_added, 2)
         task = CatalogTask.objects.get(fipi_guid="g1")
         self.assertEqual((task.manual_grading, task.points, task.task_number), (True, 2, None))
 
@@ -150,3 +152,25 @@ class ImportTests(TestCase):
 
         self.session.refresh_from_db()
         self.assertEqual((self.session.status, self.session.notes), ("error", "нет связи"))
+
+
+class SeveralThemesTests(TestCase):
+    """The history entry must not say "done" while other themes are still being imported."""
+
+    def test_done_only_after_the_last_theme(self):
+        session = CatalogImportSession.objects.create(source=TaskSource.FIPI)
+        seen = []
+
+        def page(*args):
+            seen.append(CatalogImportSession.objects.get(id=session.id).status)
+            return []
+
+        with (
+            patch.object(fipi, "_post", return_value="setQCount(1)"),
+            patch.object(fipi, "_parse_page", side_effect=page),
+            patch.object(connection, "close"),  # the job closes the connection of its own thread
+        ):
+            _run_fipi_import_job("job", PROJ, ExamType.OGE, "1.1,1.2", session.id)
+
+        session.refresh_from_db()
+        self.assertEqual((seen, session.status), (["running", "running"], "done"))

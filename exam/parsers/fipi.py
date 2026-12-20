@@ -413,6 +413,7 @@ def import_fipi_to_catalog(proj, exam_type, theme_filter, session_id):
     Импортирует одну тему ФИПИ в каталог.
     Счётчики накапливаются поверх уже существующих в CatalogImportSession
     (для последовательного многотемного импорта).
+    Статус «done» ставит вызывающий, когда пройдены все темы.
     Не вызывает connection.close() — это делает вызывающий поток.
     """
     import json
@@ -561,6 +562,5 @@ def import_fipi_to_catalog(proj, exam_type, theme_filter, session_id):
         import_session.tasks_duplicate = duplicate
         import_session.save(update_fields=["tasks_added", "tasks_skipped", "tasks_duplicate"])
 
-    import_session.status = "done"
     import_session.notes = json.dumps(duplicate_pairs, ensure_ascii=False, default=str)
-    import_session.save(update_fields=["status", "notes", "tasks_added", "tasks_skipped", "tasks_duplicate"])
+    import_session.save(update_fields=["notes", "tasks_added", "tasks_skipped", "tasks_duplicate"])

@@ -571,6 +571,7 @@ def _run_fipi_import_job(job_id, proj, exam_type, theme_filter, session_id):
         for theme in themes:
             import_fipi_to_catalog(proj, exam_type, theme, session_id)
 
+        CatalogImportSession.objects.filter(id=session_id).update(status="done")
         sess = CatalogImportSession.objects.get(id=session_id)
         finish_job(
             job_id,
@@ -652,25 +653,23 @@ def catalog_fipi_status(request, job_id):
         "errors": ["Задание не найдено"],
     }
 
-    if job.get("session_id") and job["status"] == "running":
-        try:
-            sess = CatalogImportSession.objects.get(id=job["session_id"])
-            job = dict(
-                job,
-                added=sess.tasks_added,
-                skipped=sess.tasks_skipped,
-                duplicate=sess.tasks_duplicate,
-                status=sess.status if sess.status != "running" else "running",
-            )
-        except CatalogImportSession.DoesNotExist:
-            pass
-
-    if request.GET.get("json"):
-        return JsonResponse(job)
-
     session_obj = None
     if job.get("session_id"):
         session_obj = CatalogImportSession.objects.filter(id=job["session_id"]).first()
+
+    if session_obj:
+        # the session holds the real progress, also of an interrupted or failed import
+        job = dict(
+            job,
+            added=session_obj.tasks_added,
+            skipped=session_obj.tasks_skipped,
+            duplicate=session_obj.tasks_duplicate,
+        )
+        if job["status"] == "running":
+            job["status"] = session_obj.status
+
+    if request.GET.get("json"):
+        return JsonResponse(job)
 
     return render(
         request,
