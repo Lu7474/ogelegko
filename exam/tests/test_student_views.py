@@ -168,3 +168,45 @@ class ChooseVariantTests(TestCase):
         resp = self.client.post("/choose/", {"action": "by_id", "variant_number": ""})
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "Введите ID")
+
+
+class HiddenVariantTests(TestCase):
+    """Hiding a variant stops new attempts but lets started ones be finished."""
+
+    def setUp(self):
+        self.client = Client()
+        self.cls = SchoolClass.objects.create(name="9С", exam_type=ExamType.OGE)
+        self.student = _make_student("Скрытов Скрыт", cls=self.cls)
+        self.variant = Variant.objects.create(number="hid1", exam_type=ExamType.OGE)
+        Task.objects.create(variant=self.variant, number="1", text="q", correct_answer="a", points=1)
+        _login_student(self.client, self.student)
+
+    def _hide(self):
+        Variant.objects.filter(id=self.variant.id).update(is_active=False)
+
+    def _enter_number(self):
+        return self.client.post("/choose/", {"action": "by_id", "variant_number": "hid1"})
+
+    def test_started_exam_survives_page_reload(self):
+        self.client.get(f"/exam/{self.variant.id}/")
+        self._hide()
+
+        self.assertEqual(self.client.get(f"/exam/{self.variant.id}/").status_code, 200)
+
+    def test_started_exam_can_be_reopened_by_number(self):
+        self.client.get(f"/exam/{self.variant.id}/")
+        self._hide()
+
+        self.assertRedirects(self._enter_number(), f"/exam/{self.variant.id}/", fetch_redirect_response=False)
+
+    def test_hidden_variant_cannot_be_started(self):
+        self._hide()
+
+        self.assertEqual(self.client.get(f"/exam/{self.variant.id}/").status_code, 404)
+        self.assertContains(self._enter_number(), "не найден")
+
+    def test_hidden_variant_cannot_be_started_again_after_finish(self):
+        _make_finished_attempt(self.student, self.variant)
+        self._hide()
+
+        self.assertEqual(self.client.get(f"/exam/{self.variant.id}/").status_code, 404)

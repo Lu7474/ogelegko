@@ -6,7 +6,7 @@ from functools import wraps
 from django.conf import settings
 from django.core.cache import cache
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -171,9 +171,7 @@ def choose_variant(request):
                 error = "Введите ID варианта"
             else:
                 try:
-                    variant = Variant.objects.get(
-                        number=variant_number, exam_type=student.exam_type, is_active=True
-                    )
+                    variant = _openable_variants(student).get(number=variant_number)
                     limit_error = _check_attempt_limit(student, variant)
                     if limit_error:
                         error = limit_error
@@ -191,6 +189,12 @@ def choose_variant(request):
             "error": error,
         },
     )
+
+
+def _openable_variants(student):
+    """Active variants plus started ones: hiding a variant must not cut off a running exam."""
+    started = Attempt.objects.filter(student=student, is_finished=False).values("variant_id")
+    return Variant.objects.filter(Q(is_active=True) | Q(id__in=started), exam_type=student.exam_type)
 
 
 def _check_attempt_limit(student, variant):
@@ -216,7 +220,7 @@ def _is_attempt_expired(attempt):
 @student_required
 def start_exam(request, variant_id):
     student = request.student
-    variant = get_object_or_404(Variant, id=variant_id, exam_type=student.exam_type, is_active=True)
+    variant = get_object_or_404(_openable_variants(student), id=variant_id)
 
     if not variant.tasks.exists():
         return render(
