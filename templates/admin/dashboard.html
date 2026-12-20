@@ -1,4 +1,5 @@
 {% extends "admin/base_admin.html" %}
+{% load exam_tags %}
 {% block title %}Главная — Админ{% endblock %}
 
 {% block content %}
@@ -8,7 +9,7 @@
 <div class="info-box info-box-warning" style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;">
     <span style="display:flex;align-items:flex-start;gap:10px;">
         <span class="info-box-icon"><i data-lucide="triangle-alert" aria-hidden="true"></i></span>
-        <span>Есть {{ pending_grading }} попытк{{ pending_grading|pluralize:"а,и,ок" }} с заданиями, ожидающими ручной проверки.</span>
+        <span>Есть {{ pending_grading }} {{ pending_grading|ru_plural:"попытка,попытки,попыток" }} с заданиями, ожидающими ручной проверки.</span>
     </span>
     <a href="{% url 'admin_students' %}?has_pending=1" class="btn btn-primary" style="white-space:nowrap;flex-shrink:0;">Перейти к проверке</a>
 </div>

@@ -14,7 +14,7 @@
 </div>
 {% else %}
 <p style="color:var(--text-muted);margin-bottom:16px;font-size:0.9rem;">
-    Ожидают оценки: <strong>{{ pending_answers|length }}</strong> ответ{{ pending_answers|length|pluralize:",,ов" }}
+    Ожидают оценки: <strong>{{ pending_answers|length }}</strong> {{ pending_answers|length|ru_plural:"ответ,ответа,ответов" }}
 </p>
 <form method="post">
     {% csrf_token %}

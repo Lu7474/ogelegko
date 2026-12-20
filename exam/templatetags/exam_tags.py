@@ -42,6 +42,18 @@ def get_answer(answers_dict, task_id):
 
 
 @register.filter
+def ru_plural(number, forms):
+    """{{ n|ru_plural:"ответ,ответа,ответов" }}: the form that agrees with the number."""
+    one, few, many = forms.split(",")
+    number = abs(int(number))
+    if 11 <= number % 100 <= 14:
+        return many
+    if number % 10 == 1:
+        return one
+    return few if 2 <= number % 10 <= 4 else many
+
+
+@register.filter
 def get_points_range(max_points):
     """Возвращает список [0, 1, ..., max_points] для шаблона выставления баллов."""
     try:
