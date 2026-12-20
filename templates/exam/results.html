@@ -114,10 +114,7 @@
     <div class="wrong-answer-block">
         <h3>Задание {{ answer.task.number }}</h3>
         {% include "exam/_task_body.html" with task=answer.task %}
-        <div class="answer-compare">
-            <span class="your-answer">Ваш ответ: <strong>{{ answer.student_answer|default:"—" }}</strong></span>
-            <span class="correct-answer">Правильный: <strong>{{ answer.task.correct_answer }}</strong></span>
-        </div>
+        {% include "exam/_answer_compare.html" %}
     </div>
     {% endfor %}
 </div>

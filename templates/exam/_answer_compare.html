@@ -1,0 +1,10 @@
+{# The student's answer next to the reference one. Expects "answer". #}
+<div class="answer-compare">
+    <span class="your-answer">Ваш ответ: <strong>{{ answer.student_answer|default:"—" }}</strong></span>
+    {% if answer.task.correct_answer %}
+    <span class="correct-answer">Правильный: <strong>{{ answer.task.correct_answer }}</strong></span>
+    {% endif %}
+    {% if answer.task.manual_grading and answer.awarded_points is not None and not answer.is_partial %}
+    <span>Балл: <strong>{{ answer.awarded_points }} из {{ answer.task.points }}</strong></span>
+    {% endif %}
+</div>
