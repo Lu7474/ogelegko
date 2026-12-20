@@ -503,11 +503,16 @@ def variant_stats(request, variant_id):
 # DOCX rendering logic lives in services/docx_builder.py
 
 
+def _print_name(variant, include_answers):
+    """File name of a printed variant; the one with answers must not look like a handout."""
+    mark = " (с ответами)" if include_answers else ""
+    return f"{variant.number.replace('/', '-')} вариант{mark}.docx"
+
+
 @admin_required
 def variant_print_docx(request, variant_id, mode):
     """Скачать docx: mode='teacher' (с ответами) или 'student' (без)."""
     variant = get_object_or_404(Variant, id=variant_id)
-    safe_num = variant.number.replace("/", "-")
     include_answers = mode == "teacher"
 
     buf = build_variant_docx(variant, include_answers=include_answers)
@@ -516,7 +521,7 @@ def variant_print_docx(request, variant_id, mode):
         buf,
         content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     )
-    response["Content-Disposition"] = content_disposition_header(True, f"{safe_num} вариант.docx")
+    response["Content-Disposition"] = content_disposition_header(True, _print_name(variant, include_answers))
     return response
 
 
@@ -533,14 +538,13 @@ def variants_print_zip(request):
         return HttpResponse("Варианты не найдены", status=404)
 
     numbers = [v.number for v in variants]
-    zip_name = ", ".join(n.replace("/", "-") for n in numbers) + ".zip"
+    zip_name = ", ".join(n.replace("/", "-") for n in numbers) + " (с ответами).zip"
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         for variant in variants:
             docx_buf = build_variant_docx(variant, include_answers=True)
-            safe_num = variant.number.replace("/", "-")
-            zf.writestr(f"{safe_num} вариант.docx", docx_buf.read())
+            zf.writestr(_print_name(variant, include_answers=True), docx_buf.read())
 
     buf.seek(0)
     response = HttpResponse(buf, content_type="application/zip")
