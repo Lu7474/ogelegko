@@ -169,6 +169,12 @@
     </div>
 </div>
 
+<div id="offlineNotice" class="error-message" role="alert"
+     style="display:none;position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:3000;width:min(560px,90%);">
+    Нет связи с сервером: ответы не отправлены. Не закрывайте страницу, проверьте интернет
+    и нажмите «Завершить» ещё раз.
+</div>
+
 {% endblock %}
 
 {% block scripts %}
@@ -278,17 +284,66 @@ document.querySelectorAll('.task-block').forEach(block => {
     else if (block.querySelector('textarea.answer-input')) block.classList.add('is-manual');
 });
 
-// === localStorage: восстановление ответов при загрузке ===
+// === localStorage: ответы, которые сервер ещё не подтвердил ===
+// {value, seen}: seen lists what the server may hold because of this page. If it holds
+// something else, the answer was changed from another device and the local copy is stale.
+const confirmed = {};
+answerInputs.forEach(input => { confirmed[input.dataset.taskNumber] = input.value.trim(); });
+
+function readUnsaved(taskNumber) {
+    const raw = localStorage.getItem(LS_PREFIX + taskNumber);
+    if (raw === null) return null;
+    try {
+        const entry = JSON.parse(raw);
+        if (entry && Array.isArray(entry.seen)) return entry;
+    } catch (e) {}
+    return {value: raw, seen: ['']};  // written by the previous version of this page
+}
+
+function keepUnsaved(taskNumber, value, sent) {
+    const entry = readUnsaved(taskNumber) || {seen: [confirmed[taskNumber]]};
+    entry.value = value;
+    if (sent !== undefined && !entry.seen.includes(sent)) entry.seen.push(sent);
+    localStorage.setItem(LS_PREFIX + taskNumber, JSON.stringify(entry));
+}
+
+function forgetUnsaved(taskNumber) {
+    localStorage.removeItem(LS_PREFIX + taskNumber);
+}
+
+// Resolves to the server response, or to null when the server could not be reached
+function sendAnswer(input) {
+    const taskNumber = input.dataset.taskNumber;
+    const value = input.value;
+    keepUnsaved(taskNumber, value, value.trim());
+    return fetch('{% url "save_answer" %}', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrfToken},
+        body: JSON.stringify({answer_id: answerMap[taskNumber], value: value})
+    }).then(response => {
+        if (response.ok) {
+            confirmed[taskNumber] = value.trim();
+            const entry = readUnsaved(taskNumber);
+            if (entry && entry.value === value) forgetUnsaved(taskNumber);
+        }
+        return response;
+    }).catch(() => null);
+}
+
+const restored = [];
 answerInputs.forEach(input => {
     const taskNumber = input.dataset.taskNumber;
-    if (!input.value.trim()) {
-        const saved = localStorage.getItem(LS_PREFIX + taskNumber);
-        if (saved) {
-            input.value = saved;
-            const navEl = document.getElementById('nav-' + taskNumber);
-            if (navEl) navEl.classList.add('answered');
-        }
+    const entry = readUnsaved(taskNumber);
+    if (!entry) return;
+    const onServer = input.value.trim();
+    if (entry.value.trim() === onServer || !entry.seen.includes(onServer)) {
+        forgetUnsaved(taskNumber);
+        return;
     }
+    input.value = entry.value;
+    const navEl = document.getElementById('nav-' + taskNumber);
+    if (navEl) navEl.classList.toggle('answered', !!entry.value.trim());
+    restored.push(input);
 });
 
 // === Инициализация is-answered для заполненных полей ===
@@ -309,12 +364,8 @@ answerInputs.forEach(input => {
         const value = this.value;
         const indicator = document.getElementById('save-' + taskNumber);
 
-        // Сохранить в localStorage
-        if (value.trim()) {
-            localStorage.setItem(LS_PREFIX + taskNumber, value);
-        } else {
-            localStorage.removeItem(LS_PREFIX + taskNumber);
-        }
+        // Сохранить в localStorage до подтверждения сервером
+        keepUnsaved(taskNumber, value);
 
         // Навигация и состояние блока
         const navEl = document.getElementById('nav-' + taskNumber);
@@ -334,11 +385,13 @@ answerInputs.forEach(input => {
             indicator.textContent = '...';
             indicator.className = 'save-indicator show';
 
-            fetch('{% url "save_answer" %}', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrfToken},
-                body: JSON.stringify({answer_id: answerId, value: value})
-            }).then(r => {
+            sendAnswer(this).then(r => {
+                if (r === null) {
+                    indicator.textContent = 'Нет сети';
+                    indicator.className = 'save-indicator show error';
+                    setTimeout(() => { indicator.className = 'save-indicator'; }, 3000);
+                    return;
+                }
                 if (r.status === 403) {
                     submitFinishFlow();
                     return;
@@ -352,12 +405,17 @@ answerInputs.forEach(input => {
                     indicator.className = 'save-indicator show error';
                     setTimeout(() => { indicator.className = 'save-indicator'; }, 1500);
                 }
-            }).catch(() => {
-                indicator.textContent = 'Нет сети';
-                indicator.className = 'save-indicator show error';
-                setTimeout(() => { indicator.className = 'save-indicator'; }, 3000);
             });
         }, 500);
+    });
+});
+
+// === Досылка несохранённого: сразу после загрузки и когда вернулась сеть ===
+restored.forEach(input => { if (answerMap[input.dataset.taskNumber]) sendAnswer(input); });
+window.addEventListener('online', () => {
+    answerInputs.forEach(input => {
+        const taskNumber = input.dataset.taskNumber;
+        if (answerMap[taskNumber] && readUnsaved(taskNumber)) sendAnswer(input);
     });
 });
 
@@ -366,31 +424,30 @@ window.addEventListener('beforeunload', e => {
     if (!finishing) { e.preventDefault(); e.returnValue = ''; }
 });
 
-// === Сброс localStorage на сервер перед финальной отправкой ===
+// === Отправка всех ответов на сервер перед завершением ===
+const offlineNotice = document.getElementById('offlineNotice');
 finishForm.addEventListener('submit', async function(e) {
     if (finishing) return; // уже сбрасываем — пропускаем рекурсию от .submit()
     e.preventDefault();
     finishing = true;
+    offlineNotice.style.display = 'none';
 
     const saves = [];
     answerInputs.forEach(input => {
-        const taskNumber = input.dataset.taskNumber;
-        const answerId = answerMap[taskNumber];
-        if (answerId) {
-            saves.push(
-                fetch('{% url "save_answer" %}', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrfToken},
-                    body: JSON.stringify({answer_id: answerId, value: input.value})
-                }).catch(() => {})
-            );
-        }
+        if (answerMap[input.dataset.taskNumber]) saves.push(sendAnswer(input));
     });
-    try { await Promise.all(saves); } catch (_) {}
+    const responses = await Promise.all(saves);
 
-    // Чистим localStorage для этой попытки
-    answerInputs.forEach(input => localStorage.removeItem(LS_PREFIX + input.dataset.taskNumber));
-
+    // nothing may be thrown away until the server has answered: stay on the page
+    if (responses.some(r => r === null || r.status >= 500)) {
+        finishing = false;
+        offlineNotice.style.display = 'block';
+        if (remaining <= 0) setTimeout(submitFinishFlow, 5000);
+        return;
+    }
+    if (!responses.some(r => r.status === 401)) {
+        answerInputs.forEach(input => forgetUnsaved(input.dataset.taskNumber));
+    }
     this.submit(); // HTMLFormElement.submit() не вызывает событие submit повторно
 });
 
