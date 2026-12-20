@@ -12,20 +12,20 @@
     <div class="form-row">
         <div class="form-group">
             <label for="number">Номер варианта</label>
-            <input type="text" id="number" name="number" value="{{ variant.number|default:'' }}" placeholder="Например: 092" required>
+            <input type="text" id="number" name="number" value="{{ values.number }}" placeholder="Например: 092" required>
         </div>
         <div class="form-group">
             <label for="exam_type">Тип экзамена</label>
             <select id="exam_type" name="exam_type" required>
                 <option value="">Выберите...</option>
                 {% for value, label in exam_types %}
-                <option value="{{ value }}" {% if variant.exam_type == value or not variant.exam_type and value == "oge" %}selected{% endif %}>{{ label }}</option>
+                <option value="{{ value }}" {% if values.exam_type == value %}selected{% endif %}>{{ label }}</option>
                 {% endfor %}
             </select>
         </div>
         <div class="form-group">
             <label for="max_attempts">Макс. попыток</label>
-            <input type="number" id="max_attempts" name="max_attempts" value="{% if variant %}{{ variant.max_attempts }}{% else %}3{% endif %}" min="0" style="width:100px;" title="0 = без ограничений">
+            <input type="number" id="max_attempts" name="max_attempts" value="{{ values.max_attempts }}" min="0" style="width:100px;" title="0 = без ограничений">
             <small style="color:#888;">0 = без ограничений</small>
         </div>
     </div>

@@ -1,5 +1,6 @@
 import io
 import logging
+import re
 import threading
 import uuid
 import zipfile
@@ -45,13 +46,47 @@ def variant_list(request):
     )
 
 
+def _form_numbers(request):
+    """Task numbers of the posted form, in form order. They are strings: "19.1" is one too."""
+    return [m.group(1) for key in request.POST for m in [re.match(r"^task_(.+)_answer$", key)] if m]
+
+
+def _tasks_from_form(request, variant=None):
+    """Unsaved tasks made of the posted values, to show the form again after a refused save."""
+    saved = {task.number: task for task in variant.tasks.all()} if variant else {}
+    tasks = []
+    for number in _form_numbers(request):
+        task = Task(
+            number=number,
+            text=request.POST.get(f"task_{number}_text", ""),
+            correct_answer=request.POST.get(f"task_{number}_answer", ""),
+            source=request.POST.get(f"task_{number}_source", "manual"),
+            points=request.POST.get(f"task_{number}_points", "1"),
+            manual_grading=bool(request.POST.get(f"task_{number}_manual_grading")),
+            shared_context=request.POST.get(f"task_{number}_shared_context", ""),
+        )
+        if number in saved:
+            task.image = saved[number].image
+            task.shared_context_image = saved[number].shared_context_image
+        tasks.append(task)
+    return tasks
+
+
+def _with_refused_deletions(variant, form_tasks):
+    """Put back the tasks whose removal was refused, keeping the saved order."""
+    posted = {task.number: task for task in form_tasks}
+    tasks = [posted.pop(task.number, task) for task in variant.tasks.order_by("id")]
+    return tasks + list(posted.values())
+
+
+def _lost_files_note(request):
+    # a browser does not send chosen files back, the teacher has to pick them again
+    return ". Выбранные картинки прикрепите заново" if request.FILES else ""
+
+
 def _save_variant_tasks(variant, request):
     """Сохраняет задания варианта из POST-данных (для новых вариантов)."""
-    import re as _re
-
-    indices = sorted(
-        {int(m.group(1)) for key in request.POST for m in [_re.match(r"^task_(\d+)_answer$", key)] if m}
-    )
+    indices = sorted(int(number) for number in _form_numbers(request) if number.isdigit())
     for task_index in indices:
         text = sanitize_html(request.POST.get(f"task_{task_index}_text", "").strip())
         answer = request.POST.get(f"task_{task_index}_answer", "").strip()
@@ -87,10 +122,7 @@ def _save_variant_tasks(variant, request):
 
 def _update_variant_tasks(variant, request):
     """Обновляет задания существующего варианта без удаления (сохраняет ответы учеников)."""
-    import re as _re
-
-    # Task numbers are strings and may be fractional ("19.1"); keep the form order.
-    form_numbers = [m.group(1) for key in request.POST for m in [_re.match(r"^task_(.+)_answer$", key)] if m]
+    form_numbers = _form_numbers(request)
     task_numbers_in_form = {
         n
         for n in form_numbers
@@ -144,6 +176,8 @@ def _update_variant_tasks(variant, request):
 @admin_required
 def variant_add(request):
     error = ""
+    values = {"number": "", "exam_type": ExamType.OGE, "max_attempts": 3}
+    tasks = []
     if request.method == "POST":
         number = request.POST.get("number", "").strip()
         exam_type = request.POST.get("exam_type", "")
@@ -163,10 +197,15 @@ def variant_add(request):
             except IntegrityError:
                 error = f"Вариант с номером '{number}' уже существует"
 
+        error += _lost_files_note(request)
+        values, tasks = request.POST, _tasks_from_form(request)
+
     return render(
         request,
         "admin/variant_form.html",
         {
+            "values": values,
+            "tasks": tasks,
             "exam_types": ExamType.choices,
             "sources": TaskSource.choices,
             "error": error,
@@ -178,9 +217,11 @@ def variant_add(request):
 def variant_edit(request, variant_id):
     variant = get_object_or_404(Variant, id=variant_id)
     tasks = variant.tasks.order_by("id")
+    values = variant
     error = ""
 
     if request.method == "POST":
+        deletion_refused = False
         number = request.POST.get("number", "").strip()
         exam_type = request.POST.get("exam_type", variant.exam_type)
         max_attempts = _safe_int(request.POST.get("max_attempts", "3"), default=3)
@@ -196,17 +237,25 @@ def variant_edit(request, variant_id):
                     variant.save()
                     error = _update_variant_tasks(variant, request)
                     if error:
+                        deletion_refused = True
                         transaction.set_rollback(True)
                 if not error:
                     return redirect("admin_variants")
             except IntegrityError:
                 error = f"Вариант с номером '{number}' уже существует"
 
+        error += _lost_files_note(request)
+        variant.refresh_from_db()  # the refused values must not leak into the heading
+        values, tasks = request.POST, _tasks_from_form(request, variant)
+        if deletion_refused:
+            tasks = _with_refused_deletions(variant, tasks)
+
     return render(
         request,
         "admin/variant_form.html",
         {
             "variant": variant,
+            "values": values,
             "tasks": tasks,
             "exam_types": ExamType.choices,
             "sources": TaskSource.choices,
