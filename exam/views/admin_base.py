@@ -14,6 +14,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from ..models import REVIEW_VARIANT_PREFIX, Attempt, SchoolClass, Student, Variant
+from .student import finish_expired_attempts
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +29,8 @@ def admin_required(view_func):
     def wrapper(request, *args, **kwargs):
         if not request.user.is_authenticated or not request.user.is_staff:
             return redirect("admin_login")
+        if request.method == "GET":  # lists and reports must include abandoned attempts
+            finish_expired_attempts()
         return view_func(request, *args, **kwargs)
 
     return wrapper

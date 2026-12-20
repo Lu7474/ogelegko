@@ -1,6 +1,7 @@
 import json
 import logging
 import random
+from datetime import timedelta
 from functools import wraps
 
 from django.conf import settings
@@ -373,11 +374,23 @@ def _finish_attempt(attempt):
             answers_to_update.append(answer)
         Answer.objects.bulk_update(answers_to_update, ["is_correct", "awarded_points"])
         attempt.is_finished = True
-        attempt.finished_at = timezone.now()
+        # an attempt closed late ends at its deadline, not when someone noticed it
+        deadline = attempt.started_at + timedelta(minutes=attempt.variant.duration_minutes)
+        attempt.finished_at = min(timezone.now(), deadline)
         attempt.score = total_score
         attempt.max_score = max_score
         attempt.grade = get_grade_for_attempt(attempt)
         attempt.save()
+
+
+def finish_expired_attempts():
+    """Close attempts whose time is over: the student left and never came back."""
+    for attempt in Attempt.objects.filter(is_finished=False).select_related("variant"):
+        if _is_attempt_expired(attempt):
+            try:
+                _finish_attempt(attempt)
+            except Exception:  # one broken attempt must not take the admin pages down
+                logger.exception("Не удалось завершить попытку %d", attempt.id)
 
 
 def _recalculate_attempt_score(attempt):
