@@ -4,7 +4,17 @@ from django.contrib.auth.models import User
 from django.test import Client, TestCase
 from docx import Document
 
-from ..models import Answer, Attempt, ExamType, SchoolClass, Student, Task, TaskSource, Variant
+from ..models import (
+    Answer,
+    Attempt,
+    ExamType,
+    SchoolClass,
+    Student,
+    Task,
+    TaskImage,
+    TaskSource,
+    Variant,
+)
 
 
 def _admin_client(username="adm_var"):
@@ -208,6 +218,21 @@ class VariantDuplicateTests(TestCase):
         task_copy = copy.tasks.first()
         self.assertEqual(task_copy.correct_answer, "42")
         self.assertEqual(task_copy.text, "задание")
+
+    def test_duplicate_keeps_extra_task_images(self):
+        task = self.variant.tasks.get()
+        # only the stored names matter here, no files are written
+        TaskImage.objects.create(task=task, image="tasks/second.png", order=1)
+        TaskImage.objects.create(task=task, image="tasks/first.png", order=0)
+
+        self.client.post(f"/admin/variants/{self.variant.id}/duplicate/")
+
+        copy = Task.objects.get(variant__number="orig_v1_копия")
+        self.assertEqual(
+            [(extra.image.name, extra.order) for extra in copy.extra_images.all()],
+            [("tasks/first.png", 0), ("tasks/second.png", 1)],
+        )
+        self.assertEqual(task.extra_images.count(), 2)
 
     def test_duplicate_twice_uses_counter(self):
         self.client.post(f"/admin/variants/{self.variant.id}/duplicate/")

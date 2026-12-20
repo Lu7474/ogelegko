@@ -11,7 +11,7 @@ from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from ..models import Answer, Attempt, ExamType, Task, TaskSource, Variant
+from ..models import Answer, Attempt, ExamType, Task, TaskImage, TaskSource, Variant
 from ..parsers.sdamgia import sanitize_html
 from ..services.docx_builder import build_variant_docx
 from .admin_base import _safe_int, admin_required
@@ -240,7 +240,7 @@ def variant_duplicate(request, variant_id):
         max_attempts=original.max_attempts,
     )
     for task in original.tasks.all():
-        Task.objects.create(
+        new_task = Task.objects.create(
             variant=new_variant,
             number=task.number,
             text=task.text,
@@ -253,6 +253,9 @@ def variant_duplicate(request, variant_id):
             shared_context=task.shared_context,
             shared_context_image=task.shared_context_image,
         )
+        # the copy points to the same files, like the two pictures above
+        for extra in task.extra_images.all():
+            TaskImage.objects.create(task=new_task, image=extra.image, order=extra.order)
     return redirect("admin_variant_edit", variant_id=new_variant.id)
 
 
