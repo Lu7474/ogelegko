@@ -67,8 +67,9 @@
 <h2>История</h2>
 <div class="attempt-feed">
     {% for attempt in attempts %}
+    {% with preliminary=attempt.is_preliminary %}
     <a href="{% url 'results' attempt.id %}"
-       class="attempt-row grade-{{ attempt.grade_label }}"
+       class="attempt-row{% if not preliminary %} grade-{{ attempt.grade_label }}{% endif %}"
        {% if forloop.counter > 8 %}data-hidden style="display:none"{% endif %}>
         <div class="attempt-row-main">
             <span class="attempt-variant">Вариант {{ attempt.variant.number }}</span>
@@ -76,10 +77,11 @@
         </div>
         <div class="attempt-row-right">
             <span class="attempt-result">{{ attempt.correct_count }}/{{ attempt.total_count }} · {{ attempt.percentage }}%</span>
-            <span class="attempt-grade grade-badge-{{ attempt.grade_label }}">{{ attempt.grade_label }}</span>
+            {% if preliminary %}<span class="attempt-grade">предв. {{ attempt.grade }}</span>{% else %}<span class="attempt-grade grade-badge-{{ attempt.grade_label }}">{{ attempt.grade_label }}</span>{% endif %}
             <span class="attempt-arrow">→</span>
         </div>
     </a>
+    {% endwith %}
     {% endfor %}
 </div>
 {% if attempts|length > 8 %}

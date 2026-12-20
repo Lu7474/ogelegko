@@ -242,6 +242,16 @@ class Attempt(models.Model):
         return self.variant.number.startswith(REVIEW_VARIANT_PREFIX)
 
     @property
+    def pending_answers_count(self):
+        """Answers still waiting for the teacher."""
+        return self.answers.filter(is_correct__isnull=True).count()
+
+    @property
+    def is_preliminary(self):
+        """The grade can still grow: part of the work is not checked yet."""
+        return not self.is_review and self.pending_answers_count > 0
+
+    @property
     def grade_label(self):
         """Grade to show; a training attempt has none, even if one was stored earlier."""
         return "тренировка" if self.is_review else self.grade

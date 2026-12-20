@@ -466,13 +466,20 @@ def results_view(request, attempt_id):
 
     exam_type = attempt.variant.exam_type
     grade = attempt.grade_label
+    pending = 0 if attempt.is_review else attempt.pending_answers_count
     if attempt.is_review:
         grade_display = "Тренировка — без оценки"
+    elif pending:
+        grade_display = f"Предварительная оценка · на проверке заданий: {pending}"
     else:
         grade_display = get_grade_display(exam_type, grade)
-    grade_phrase = _grade_phrase(exam_type, grade, attempt.score)
-    hero_css_class = f"grade-{grade}" if grade in ("2", "3", "4", "5") else ""
-    next_step_cta = _NEXT_STEP_CTA.get(grade, "Ещё один вариант — закрепить результат.")
+    # no verdict and no colour while the grade can still grow
+    verdict = "" if pending else grade
+    grade_phrase = _grade_phrase(exam_type, verdict, attempt.score)
+    if pending:
+        grade_phrase = "Оценка может стать выше после проверки."
+    hero_css_class = f"grade-{verdict}" if verdict in ("2", "3", "4", "5") else ""
+    next_step_cta = _NEXT_STEP_CTA.get(verdict, "Ещё один вариант — закрепить результат.")
 
     return render(
         request,
@@ -635,7 +642,7 @@ def profile_view(request):
         level_label = _level_label(avg_percentage)
         level_css = _level_css_class(avg_percentage)
         trend = _trend(percentages)
-        last_grade = graded[0].grade
+        last_grade = "" if graded[0].is_preliminary else graded[0].grade
         next_step = _NEXT_STEP_PHRASES.get(last_grade, "Продолжайте тренироваться.")
 
         if len(percentages) >= 3:

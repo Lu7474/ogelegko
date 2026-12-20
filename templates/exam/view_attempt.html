@@ -13,7 +13,7 @@
 
 {% block content %}
 <h1>Вариант {{ attempt.variant.number }} — Просмотр</h1>
-<p>Результат: {{ attempt.correct_count }}/{{ attempt.total_count }} | {% if attempt.is_review %}Тренировка — без оценки{% else %}Оценка: {{ attempt.grade }}{% endif %}</p>
+<p>Результат: {{ attempt.correct_count }}/{{ attempt.total_count }} | {% if attempt.is_review %}Тренировка — без оценки{% elif attempt.is_preliminary %}Предварительная оценка: {{ attempt.grade }}{% else %}Оценка: {{ attempt.grade }}{% endif %}</p>
 
 <a href="{% url 'results' attempt.id %}" class="btn btn-secondary" style="margin-bottom: 20px; display:inline-flex;">
     <i data-lucide="arrow-left" aria-hidden="true"></i>

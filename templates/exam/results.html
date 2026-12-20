@@ -97,7 +97,7 @@
             <tr>
                 <td>{{ pa.finished_at|human_date }}<span style="color:var(--text-muted);font-size:0.8em;margin-left:5px;">{{ pa.finished_at|date:"H:i" }}</span></td>
                 <td>{{ pa.correct_count }}/{{ pa.total_count }} ({{ pa.percentage }}%)</td>
-                <td>{{ pa.grade_label }}</td>
+                <td>{% if pa.is_preliminary %}предв. {{ pa.grade }}{% else %}{{ pa.grade_label }}{% endif %}</td>
                 <td>{{ pa.duration_display }}</td>
             </tr>
             {% endfor %}
