@@ -122,7 +122,8 @@ def _resolve_proj_from_url(url):
     try:
         resp = requests.get(url, headers=FIPI_HEADERS, timeout=15, verify=False)
         html = resp.text
-    except Exception:
+    except Exception as e:
+        logger.warning("Не удалось открыть страницу %s: %s", url, e)
         return None, []
 
     # Ищем все proj= GUID в HTML
@@ -208,7 +209,8 @@ def fipi_get_preview(url):
             c = _count(h)
             topic["count"] = c if c else None
             time.sleep(0.25)
-        except Exception:
+        except Exception as e:
+            logger.warning("Не удалось узнать число заданий темы %s: %s", topic["code"], e)
             topic["count"] = None
 
     return {"proj": proj, "total": total, "pages": pages, "topics": topics}
@@ -495,8 +497,12 @@ def import_fipi_to_catalog(proj, exam_type, theme_filter, session_id):
                         saved_path = default_storage.save(fname, ContentFile(img_resp.content))
                         local_url = default_storage.url(saved_path)
                         processed_text = processed_text.replace(img_url, local_url)
-                except Exception:
-                    pass
+                    else:
+                        logger.warning(
+                            "Картинка из текста не скачана (%s): %s", img_resp.status_code, img_url
+                        )
+                except Exception as e:
+                    logger.warning("Картинка из текста не скачана: %s: %s", img_url, e)
 
             # 4. Картинки задания (ShowPictureQ → popup_image_urls):
             #    первая — ct.image, остальные — CatalogTaskImage
@@ -522,8 +528,10 @@ def import_fipi_to_catalog(proj, exam_type, theme_filter, session_id):
                             main_image_content = img_resp.content
                         else:
                             extra_images.append((img_resp.content, ext))
-                except Exception:
-                    pass
+                    else:
+                        logger.warning("Картинка задания не скачана (%s): %s", img_resp.status_code, img_url)
+                except Exception as e:
+                    logger.warning("Картинка задания не скачана: %s: %s", img_url, e)
 
             ct = CatalogTask(
                 task_number=None,

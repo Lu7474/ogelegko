@@ -15,6 +15,7 @@
 
 import io
 import json
+import logging
 import os
 import re
 import zipfile
@@ -24,6 +25,8 @@ from django.core.files.base import ContentFile
 from django.db import transaction
 
 from exam.models import ExamType, Task, TaskImage, Variant
+
+logger = logging.getLogger(__name__)
 
 SUPPORTED_FORMAT_VERSION = 1
 MAX_ZIP_SIZE_BYTES = 200 * 1024 * 1024  # 200 МБ
@@ -55,7 +58,8 @@ def _read_image_bytes(field) -> bytes | None:
     try:
         with field.open("rb") as f:
             return f.read()
-    except Exception:
+    except Exception as e:
+        logger.warning("Картинка %s не попала в архив: %s", field.name, e)
         return None
 
 

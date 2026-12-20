@@ -222,6 +222,9 @@ def _render_segments(doc, segments, indent=None, initial_para=None):
             img_src = seg[1]
             is_right = seg[0] == "image_right"
             img_data = _get_image_bytes(img_src)
+            if not img_data:
+                # covers every silent way of failing inside _get_image_bytes
+                logger.warning("Картинка не попала в печать: %s", img_src[:200])
             if img_data:
                 is_svg = img_src.lower().endswith(".svg") or img_data[:5] in (b"<svg ", b"<?xml")
                 if is_svg:

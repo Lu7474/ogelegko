@@ -539,8 +539,10 @@ def variant_auto_generate(request):
                     try:
                         with ct.image.open("rb") as f:
                             task.image.save(ct.image.name.split("/")[-1], _CF(f.read()), save=False)
-                    except Exception:
-                        pass
+                    except Exception as e:
+                        logger.warning(
+                            "Не удалось скопировать изображение ct_id=%s задание №%s: %s", ct.id, n, e
+                        )
                 if ct.shared_context_image:
                     task.shared_context_image = ct.shared_context_image.name
                 task.save()
@@ -550,8 +552,10 @@ def variant_auto_generate(request):
                             ti = TaskImage(task=task, order=ci.order)
                             ti.image.save(ci.image.name.split("/")[-1], _CF(f.read()), save=False)
                             ti.save()
-                    except Exception:
-                        pass
+                    except Exception as e:
+                        logger.warning(
+                            "Не удалось скопировать доп. изображение ct_id=%s задание №%s: %s", ct.id, n, e
+                        )
     except IntegrityError as e:
         return JsonResponse({"ok": False, "errors": [f"Ошибка: {e}"]}, status=400)
 
@@ -602,7 +606,7 @@ def _run_fipi_import_job(job_id, proj, exam_type, theme_filter, session_id):
         try:
             CatalogImportSession.objects.filter(id=session_id).update(status="error", notes=str(e))
         except Exception:
-            pass
+            logger.exception("Не удалось отметить сессию импорта %s как ошибочную", session_id)
     finally:
         connection.close()
 

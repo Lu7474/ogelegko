@@ -34,7 +34,8 @@ def _pdf_clean_context(text):
 def _pdf_extract_tables_html(page):
     try:
         tables = page.extract_tables()
-    except Exception:
+    except Exception as e:
+        logger.warning("PDF: не удалось разобрать таблицы: %s", e)
         return ""
     if not tables:
         return ""
@@ -69,11 +70,11 @@ def _pdf_extract_embedded_images(fitz_doc, page_num, min_bytes=2000):
                 rects = page.get_image_rects(xref)
                 y_top = rects[0].y0 if rects else 0
                 result.append((y_top, img_bytes, img_ext))
-            except Exception:
-                pass
+            except Exception as e:
+                logger.warning("PDF: картинка на странице %d не извлечена: %s", page_num + 1, e)
         result.sort(key=lambda x: x[0])
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning("PDF: картинки со страницы %d не извлечены: %s", page_num + 1, e)
     return result
 
 
@@ -85,7 +86,8 @@ def _pdf_render_page(fitz_doc, page_num, dpi=150):
         mat = fitz.Matrix(dpi / 72, dpi / 72)
         pix = page.get_pixmap(matrix=mat)
         return pix.tobytes("png")
-    except Exception:
+    except Exception as e:
+        logger.warning("PDF: не удалось отрисовать страницу %d: %s", page_num + 1, e)
         return None
 
 
@@ -379,6 +381,6 @@ def run_pdf_import_job(job_id, file_paths, exam_type, mode, fmt, session_id):
         try:
             CatalogImportSession.objects.filter(id=session_id).update(status="error", notes=str(e))
         except Exception:
-            pass
+            logger.exception("Не удалось отметить сессию импорта %s как ошибочную", session_id)
     finally:
         connection.close()
