@@ -327,6 +327,26 @@ def _strip_answer_placeholder(html):
     return str(soup)
 
 
+def _read_image(field, task_number):
+    """Bytes of a stored picture or None. Media is remote (Cloudinary) in prod, local in dev."""
+    try:
+        url = field.url
+        if url.startswith("http"):
+            return requests.get(url, timeout=15).content
+        with field.open("rb") as stored:
+            return stored.read()
+    except Exception:
+        logger.warning("Не удалось прочитать картинку задания %s", task_number)
+        return None
+
+
+def _add_picture(doc, data, task_number, max_cm=14):
+    try:
+        doc.add_picture(io.BytesIO(data), width=_image_width(data, max_cm=max_cm))
+    except Exception:
+        logger.warning("Не удалось вставить картинку задания %s", task_number)
+
+
 def _number_key(number):
     """Sort key for task numbers such as "7" or "19.1"."""
     return tuple(int(part) if part.isdigit() else 0 for part in number.split("."))
@@ -402,7 +422,7 @@ def build_variant_docx(variant, include_answers):
     _sp(sub, before=0, after=3)
     _run(sub, variant.get_exam_type_display(), size=Pt(10))
 
-    tasks = sorted(variant.tasks.all(), key=lambda t: _number_key(t.number))
+    tasks = sorted(variant.tasks.prefetch_related("extra_images"), key=lambda t: _number_key(t.number))
 
     printed_ctx_hashes: set = set()
     part1_printed = False
@@ -422,28 +442,29 @@ def build_variant_docx(variant, include_answers):
             _sp(p1, before=0, after=2)
             _run(p1, "Часть 1.", bold=True)
 
-        if task.shared_context or task.shared_context_image:
-            ctx_key = hash(task.shared_context or "")
-            if ctx_key not in printed_ctx_hashes:
-                printed_ctx_hashes.add(ctx_key)
-                if task.shared_context_image:
-                    try:
-                        ci_url = task.shared_context_image.url
-                        ci_data = (
-                            requests.get(ci_url, timeout=15).content
-                            if ci_url.startswith("http")
-                            else task.shared_context_image.open("rb").read()
-                        )
-                        doc.add_picture(io.BytesIO(ci_data), width=_image_width(ci_data, max_cm=12))
-                    except Exception:
-                        logger.warning("Не удалось вставить изображение общего условия")
-                if task.shared_context:
-                    _render_segments(
-                        doc,
-                        _parse_html_segments(task.shared_context),
-                        font_size=FS,
-                        default_font=FONT,
-                    )
+        ctx_image = None
+        ctx_key = None
+        if task.shared_context:
+            ctx_key = hash(task.shared_context)
+        elif task.shared_context_image:
+            # each task may hold its own copy of a picture under another name,
+            # so a picture without text is told apart by its content
+            ctx_image = _read_image(task.shared_context_image, task.number)
+            ctx_key = hash(ctx_image) if ctx_image else None
+
+        if ctx_key is not None and ctx_key not in printed_ctx_hashes:
+            printed_ctx_hashes.add(ctx_key)
+            if task.shared_context and task.shared_context_image:
+                ctx_image = _read_image(task.shared_context_image, task.number)
+            if ctx_image:
+                _add_picture(doc, ctx_image, task.number, max_cm=12)
+            if task.shared_context:
+                _render_segments(
+                    doc,
+                    _parse_html_segments(task.shared_context),
+                    font_size=FS,
+                    default_font=FONT,
+                )
 
         ctx_html, body_html = _extract_task_parts(task.text or "")
         if ctx_html:
@@ -471,17 +492,12 @@ def build_variant_docx(variant, include_answers):
                 initial_para=th,
             )
 
-        if task.image:
-            try:
-                img_url = task.image.url
-                img_data = (
-                    requests.get(img_url, timeout=15).content
-                    if img_url.startswith("http")
-                    else task.image.open("rb").read()
-                )
-                doc.add_picture(io.BytesIO(img_data), width=_image_width(img_data))
-            except Exception:
-                logger.warning("Не удалось вставить картинку задания %s", task.number)
+        pictures = [task.image] if task.image else []
+        pictures += [extra.image for extra in task.extra_images.all()]
+        for picture in pictures:
+            data = _read_image(picture, task.number)
+            if data:
+                _add_picture(doc, data, task.number)
 
     auto_tasks = [t for t in tasks if _number_key(t.number)[0] < 20]
     if not auto_tasks:
