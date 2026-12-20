@@ -6,11 +6,10 @@
 ## Подключение по SSH
 
 ```bash
-ssh root@<SERVER_IP>
-# Пароль — тот же, что в GitHub Secret SERVER_PASS
+ssh -i ~/.ssh/ege_deploy root@<SERVER_IP>
 ```
 
-Значение секрета в GitHub посмотреть нельзя, только заменить: пароль храни и у себя (например, в менеджере паролей).
+Можно и по паролю root из панели хостинга: храни его у себя (например, в менеджере паролей).
 
 ---
 
@@ -188,7 +187,8 @@ certbot certificates
 GitHub Secrets (настроены в репозитории):
 - `SERVER_HOST` — IP-адрес сервера
 - `SERVER_USER` — пользователь SSH (обычно `root`)
-- `SERVER_PASS` — пароль SSH
+- `SERVER_SSH_KEY` — приватный ключ SSH, отдельный для деплоя (публичная часть лежит на сервере
+  в `~/.ssh/authorized_keys`)
 
 ---
 
@@ -266,3 +266,6 @@ curl -s -o /dev/null -w "%{http_code}" https://ogelegko.ru/
 | Медиафайлы | `/var/www/ege/media/` |
 | Конфиг Nginx | `/etc/nginx/sites-available/ege` |
 | SSL-сертификат | `/etc/letsencrypt/live/ogelegko.ru/` |
+| Сервис сайта | `/etc/systemd/system/ege.service` |
+
+Сайт работает от пользователя `ege`, а не `root`: писать он может только в `media/`, `logs/` и `cache/`.
