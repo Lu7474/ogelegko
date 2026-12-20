@@ -5,7 +5,7 @@ from datetime import timedelta
 
 from django.core.paginator import Paginator
 from django.db import IntegrityError
-from django.db.models import Count, Q
+from django.db.models import Count, Exists, OuterRef, Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -270,10 +270,11 @@ def student_list(request):
         if filter_id:
             students = students.filter(school_class_id=filter_id)
     if has_pending:
-        students = students.filter(
-            attempts__is_finished=True,
-            attempts__answers__is_correct__isnull=True,
-        ).distinct()
+        # EXISTS, not a join: a join would repeat rows and inflate the attempts counter
+        pending = Answer.objects.filter(
+            attempt__student=OuterRef("pk"), attempt__is_finished=True, is_correct__isnull=True
+        )
+        students = students.filter(Exists(pending))
 
     paginator = Paginator(students, 50)
     page_obj = paginator.get_page(request.GET.get("page"))

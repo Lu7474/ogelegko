@@ -3,7 +3,7 @@ import io
 from django.contrib.auth.models import User
 from django.test import Client, TestCase
 
-from ..models import ExamType, SchoolClass, Student
+from ..models import Answer, Attempt, ExamType, SchoolClass, Student, Task, Variant
 
 
 def _admin_client(username="adm_stu"):
@@ -179,3 +179,29 @@ class StudentImportTests(TestCase):
     def test_get_import_returns_200(self):
         resp = self.client.get("/admin/students/import/")
         self.assertEqual(resp.status_code, 200)
+
+
+class PendingFilterTests(TestCase):
+    def setUp(self):
+        User.objects.create_user("admin_pf", password="pass", is_staff=True)
+        self.client = Client()
+        self.client.login(username="admin_pf", password="pass")
+
+        school_class = SchoolClass.objects.create(name="9Ф", exam_type=ExamType.OGE)
+        self.waiting = Student.objects.create(full_name="Ждёт Проверки", school_class=school_class)
+        Student.objects.create(full_name="Всё Проверено", school_class=school_class)
+        variant = Variant.objects.create(number="pf", exam_type=ExamType.OGE)
+        tasks = [
+            Task.objects.create(variant=variant, number=n, correct_answer="", manual_grading=True)
+            for n in ("20", "21", "22")
+        ]
+        for _ in range(2):
+            attempt = Attempt.objects.create(student=self.waiting, variant=variant, is_finished=True)
+            Answer.objects.bulk_create([Answer(attempt=attempt, task=t, is_correct=None) for t in tasks])
+
+    def test_pending_filter_keeps_the_real_attempts_counter(self):
+        resp = self.client.get("/admin/students/?has_pending=1")
+
+        students = list(resp.context["students"])
+        self.assertEqual([s.id for s in students], [self.waiting.id])
+        self.assertEqual(students[0].attempts_count, 2)
