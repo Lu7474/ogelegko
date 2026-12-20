@@ -13,6 +13,7 @@ import requests
 from bs4 import BeautifulSoup
 from django.db import transaction
 
+from ..exam_spec import EXAMS
 from ..models import CatalogTask, ExamType, Task, TaskSource, Variant
 
 logger = logging.getLogger(__name__)
@@ -536,23 +537,22 @@ _FORMULA_KEYWORDS = [
 
 
 def _is_no_input_task(exam_type, task_number) -> bool:
-    """ОГЭ задания 20–25 решаются на бумаге — студент ничего не вводит."""
-    if exam_type != ExamType.OGE:
+    """Задания, которые решаются на бумаге (ОГЭ 20–25): ученик ничего не вводит."""
+    spec = EXAMS.get(exam_type)
+    if not spec or not spec.paper_from:
         return False
     try:
         n = int(str(task_number).split(".")[0])
-        return n >= 20
+        return n >= spec.paper_from
     except (ValueError, TypeError):
         return False
 
 
 def _get_oge_default_points(task_number) -> int:
-    """Возвращает максимальный балл для задания ОГЭ по математике.
-    Задания 20–25 (развёрнутый ответ): 2 балла. Остальные: 1 балл.
-    """
+    """Максимальный балл задания ОГЭ: 2 за развёрнутый ответ, остальные 1."""
     try:
         n = int(str(task_number).split(".")[0])
-        return 2 if n >= 20 else 1
+        return 2 if n >= EXAMS["oge"].paper_from else 1
     except (ValueError, TypeError):
         return 1
 
@@ -594,9 +594,10 @@ def import_task_to_catalog(url, task_number=None):
         or correct_answer.startswith("Критерии")
         or _is_formula_answer(correct_answer)
     )
-    if not manual and exam_type == ExamType.EGE_PROFILE and task_number:
+    checked_from = EXAMS[exam_type].teacher_checked_from
+    if not manual and checked_from and task_number:
         try:
-            if int(str(task_number).split(".")[0]) >= 13:
+            if int(str(task_number).split(".")[0]) >= checked_from:
                 manual = True
         except (ValueError, TypeError):
             pass
@@ -664,9 +665,10 @@ def import_variant_to_catalog(url, session=None):
                 or correct_answer.startswith("Критерии")
                 or _is_formula_answer(correct_answer)
             )
-            if not manual and exam_type == ExamType.EGE_PROFILE:
+            checked_from = EXAMS[exam_type].teacher_checked_from
+            if not manual and checked_from:
                 try:
-                    if int(str(td["number"]).split(".")[0]) >= 13:
+                    if int(str(td["number"]).split(".")[0]) >= checked_from:
                         manual = True
                 except (ValueError, TypeError):
                     pass
@@ -740,10 +742,11 @@ def import_variant_from_sdamgia(url, variant_number=None):
                     or correct_answer.startswith("Критерии")
                     or _is_formula_answer(correct_answer)
                 )
-                # ЕГЭ профиль: задания 13–19 всегда ручная проверка
-                if not manual and exam_type == ExamType.EGE_PROFILE:
+                # задания с развёрнутым ответом всегда проверяет учитель
+                checked_from = EXAMS[exam_type].teacher_checked_from
+                if not manual and checked_from:
                     try:
-                        if int(str(td["number"]).split(".")[0]) >= 13:
+                        if int(str(td["number"]).split(".")[0]) >= checked_from:
                             manual = True
                     except (ValueError, TypeError):
                         pass

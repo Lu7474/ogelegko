@@ -4,6 +4,8 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.core.exceptions import ValidationError
 from django.db import models
 
+from .exam_spec import EXAMS
+
 
 def validate_image_size(image):
     if image.size > 5 * 1024 * 1024:
@@ -22,19 +24,6 @@ class ExamType(models.TextChoices):
     OGE = "oge", "ОГЭ"
     EGE_PROFILE = "ege_profile", "ЕГЭ профиль"
     EGE_BASE = "ege_base", "ЕГЭ база"
-
-
-EXAM_DURATION = {
-    ExamType.OGE: 235,  # 3ч 55мин
-    ExamType.EGE_PROFILE: 235,  # 3ч 55мин
-    ExamType.EGE_BASE: 180,  # 3ч
-}
-
-EXAM_TASK_COUNT = {
-    ExamType.OGE: 25,
-    ExamType.EGE_PROFILE: 18,
-    ExamType.EGE_BASE: 21,
-}
 
 
 class TaskSource(models.TextChoices):
@@ -109,7 +98,8 @@ class Variant(models.Model):
 
     @property
     def duration_minutes(self):
-        return EXAM_DURATION.get(self.exam_type, 235)
+        spec = EXAMS.get(self.exam_type)
+        return spec.duration_minutes if spec else 235
 
 
 class Task(models.Model):

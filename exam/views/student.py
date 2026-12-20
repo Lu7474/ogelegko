@@ -13,6 +13,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from ..exam_spec import EXAMS
 from ..models import Answer, Attempt, Student, Task, Variant
 from ..utils import check_answer, get_grade_display, get_grade_for_attempt, normalize_full_name
 
@@ -435,8 +436,6 @@ _GRADE_PHRASES = {
     "3": "Результат ниже цели.",
     "2": "Пока не получается.",
 }
-_OGE_NEXT = {"2": 8, "3": 15, "4": 22}
-_EGE_BASE_NEXT = {"2": 7, "3": 12, "4": 17}
 
 
 def _decline_point(n):
@@ -459,11 +458,11 @@ _NEXT_STEP_CTA = {
 
 
 def _grade_phrase(exam_type, grade, score):
-    if exam_type == "ege_profile" or grade not in _GRADE_PHRASES:
+    spec = EXAMS.get(exam_type)
+    if not spec or not spec.grade_table or grade not in _GRADE_PHRASES:
         return ""
     base = _GRADE_PHRASES[grade]
-    thresholds = _OGE_NEXT if exam_type == "oge" else _EGE_BASE_NEXT
-    nxt = thresholds.get(grade)
+    nxt = spec.score_to_reach(str(int(grade) + 1))
     if nxt and nxt > score:
         gap = nxt - score
         name = {"2": "тройки", "3": "четвёрки", "4": "пятёрки"}.get(grade, "следующей оценки")
@@ -675,11 +674,11 @@ def profile_view(request):
             else:
                 weak_spots.append("Стабильный прогресс")
 
-        exam_type = student.exam_type
+        spec = EXAMS.get(student.exam_type)
+        for_grade4 = spec.score_to_reach("4") if spec else None
         last = graded[0]
-        if last.max_score and exam_type in ("oge", "ege_base"):
-            t = 15 if exam_type == "oge" else 12
-            grade4_threshold_pct = round(t / last.max_score * 100)
+        if last.max_score and for_grade4:
+            grade4_threshold_pct = round(for_grade4 / last.max_score * 100)
 
     chart_data = []
     for a in reversed(graded):

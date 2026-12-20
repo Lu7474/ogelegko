@@ -3,6 +3,8 @@ import logging
 
 import requests
 
+from ..exam_spec import EXAMS
+
 logger = logging.getLogger(__name__)
 
 
@@ -421,6 +423,7 @@ def build_variant_docx(variant, include_answers):
 
     tasks = sorted(variant.tasks.prefetch_related("extra_images"), key=lambda t: _number_key(t.number))
 
+    part2_from = EXAMS[variant.exam_type].print_part2_from
     printed_ctx_hashes: set = set()
     part1_printed = False
     part2_printed = False
@@ -428,12 +431,12 @@ def build_variant_docx(variant, include_answers):
     for task in tasks:
         task_num = _number_key(task.number)[0]
 
-        if task_num >= 20 and not part2_printed:
+        if task_num >= part2_from and not part2_printed:
             part2_printed = True
             p2 = doc.add_paragraph()
             _sp(p2, before=6, after=2)
             _run(p2, "Часть 2.", bold=True)
-        elif not part1_printed and task_num < 20:
+        elif not part1_printed and task_num < part2_from:
             part1_printed = True
             p1 = doc.add_paragraph()
             _sp(p1, before=0, after=2)
@@ -490,7 +493,7 @@ def build_variant_docx(variant, include_answers):
             if data:
                 _add_picture(doc, data, task.number)
 
-    auto_tasks = [t for t in tasks if _number_key(t.number)[0] < 20]
+    auto_tasks = [t for t in tasks if _number_key(t.number)[0] < part2_from]
     if not auto_tasks:
         auto_tasks = tasks
     if auto_tasks and include_answers:

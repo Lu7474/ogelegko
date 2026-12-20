@@ -1,6 +1,7 @@
 import re
 from fractions import Fraction
 
+from .exam_spec import EXAMS
 from .models import REVIEW_VARIANT_PREFIX
 
 
@@ -71,88 +72,22 @@ def check_answer(student_answer: str, correct_answer: str) -> bool:
     return False
 
 
-# Таблицы перевода баллов (2025/2026)
-
-# ОГЭ математика: первичный балл → оценка
-OGE_GRADE_TABLE = {
-    range(0, 8): "2",
-    range(8, 15): "3",
-    range(15, 22): "4",
-    range(22, 33): "5",
-}
-
-# ЕГЭ профиль: первичный балл → тестовый балл
-EGE_PROFILE_TABLE = {
-    0: 0,
-    1: 6,
-    2: 11,
-    3: 17,
-    4: 22,
-    5: 27,
-    6: 34,
-    7: 40,
-    8: 46,
-    9: 52,
-    10: 58,
-    11: 64,
-    12: 66,
-    13: 68,
-    14: 70,
-    15: 72,
-    16: 74,
-    17: 76,
-    18: 78,
-    19: 80,
-    20: 82,
-    21: 84,
-    22: 86,
-    23: 88,
-    24: 90,
-    25: 92,
-    26: 94,
-    27: 96,
-    28: 98,
-    29: 99,
-    30: 100,
-}
-
-# ЕГЭ база: первичный балл → оценка
-EGE_BASE_GRADE_TABLE = {
-    range(0, 7): "2",
-    range(7, 12): "3",
-    range(12, 17): "4",
-    range(17, 22): "5",
-}
-
-
-# Задания ОГЭ, по которым считается обязательный минимум 2 балла для оценки ≥ 3
-OGE_REQUIRED_SECTION = frozenset(range(15, 20)) | frozenset(range(23, 26))  # 15–19 и 23–25
-
-
 def get_grade(exam_type: str, primary_score: int) -> str:
     """Возвращает оценку/тестовый балл по первичному баллу."""
-    if exam_type == "oge":
-        for score_range, grade in OGE_GRADE_TABLE.items():
-            if primary_score in score_range:
-                return grade
-        return "5"
+    spec = EXAMS.get(exam_type)
+    if not spec:
+        return "—"
 
-    elif exam_type == "ege_profile":
-        if primary_score in EGE_PROFILE_TABLE:
-            return str(EGE_PROFILE_TABLE[primary_score])
+    if spec.test_score_table:
+        if primary_score in spec.test_score_table:
+            return str(spec.test_score_table[primary_score])
         # Если больше максимума в таблице
-        max_key = max(EGE_PROFILE_TABLE.keys())
-        if primary_score >= max_key:
-            return "100"
-        return "0"
+        return "100" if primary_score >= max(spec.test_score_table) else "0"
 
-    elif exam_type == "ege_base":
-        for score_range, grade in EGE_BASE_GRADE_TABLE.items():
-            if primary_score in score_range:
-                return grade
-        return "5"
-
-    return "—"
+    for score_range, grade in spec.grade_table.items():
+        if primary_score in score_range:
+            return grade
+    return "5"
 
 
 def compute_task_stats(answers_qs) -> dict:
@@ -176,15 +111,16 @@ def compute_task_stats(answers_qs) -> dict:
 
 def get_grade_display(exam_type: str, grade: str) -> str:
     """Форматирует отображение оценки."""
-    if exam_type == "ege_profile":
+    spec = EXAMS.get(exam_type)
+    if spec and spec.test_score_table:
         return f"{grade} тестовых баллов"
     return f"Оценка: {grade}"
 
 
 def get_grade_for_attempt(attempt) -> str:
-    """Вычисляет оценку с учётом дополнительных критериев ОГЭ.
+    """Вычисляет оценку с учётом обязательного минимума (есть только у ОГЭ).
 
-    ОГЭ: если сумма баллов по заданиям 15–19 и 23–25 меньше 2 — оценка 2
+    Если по обязательным заданиям набрано меньше минимума — оценка 2
     независимо от общего первичного балла.
     """
     if attempt.is_review:
@@ -193,19 +129,21 @@ def get_grade_for_attempt(attempt) -> str:
 
     exam_type = attempt.variant.exam_type
 
-    if exam_type == "oge":
+    spec = EXAMS.get(exam_type)
+
+    if spec and spec.required_tasks:
         section_score = 0
         for answer in attempt.answers.select_related("task").all():
             try:
                 n = int(str(answer.task.number).split(".")[0])
             except (ValueError, TypeError):
                 continue
-            if n in OGE_REQUIRED_SECTION:
+            if n in spec.required_tasks:
                 if answer.awarded_points is not None:
                     section_score += answer.awarded_points
                 elif answer.is_correct:
                     section_score += answer.task.points
-        if section_score < 2:
+        if section_score < spec.required_score:
             return "2"
 
     return get_grade(exam_type, attempt.score)

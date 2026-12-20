@@ -13,6 +13,7 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from ..exam_spec import EXAMS
 from ..models import (
     CatalogImportSession,
     CatalogTask,
@@ -490,8 +491,6 @@ def variant_auto_generate(request):
     from django.core.files.base import ContentFile as _CF
     from django.urls import reverse
 
-    from ..models import EXAM_TASK_COUNT
-
     variant_number = request.POST.get("variant_number", "").strip()
     exam_type = request.POST.get("exam_type", "oge").strip()
     strategy = request.POST.get("strategy", "random")
@@ -506,7 +505,7 @@ def variant_auto_generate(request):
     if errors:
         return JsonResponse({"ok": False, "errors": errors}, status=400)
 
-    task_count = EXAM_TASK_COUNT.get(exam_type, 25)
+    task_count = EXAMS[exam_type].task_count
     task_numbers = range(1, task_count + 1)
 
     missing = [
