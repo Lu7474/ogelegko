@@ -117,5 +117,5 @@ jobs:
             venv/bin/python manage.py collectstatic --noinput
             venv/bin/python manage.py create_admin
             systemctl restart ege
-            bash deploy/check_site.sh "${{ vars.SITE_URL || 'https://ogelegko.ru/' }}"
+            bash deploy/check_site.sh https://ogelegko.ru/
             echo "=== Deploy OK: $(git rev-parse --short HEAD 2>/dev/null) ==="

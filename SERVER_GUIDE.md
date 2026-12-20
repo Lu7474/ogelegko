@@ -151,8 +151,8 @@ certbot certificates
 4. Применяются миграции (`manage.py migrate`)
 5. Собирается статика (`manage.py collectstatic`)
 6. Сайт перезапускается (`systemctl restart ege`)
-7. Проверяется, что сайт отвечает (`deploy/check_site.sh`). Адрес по умолчанию `https://ogelegko.ru/`,
-   другой задаётся переменной репозитория `SITE_URL`
+7. Проверяется, что сайт отвечает (`deploy/check_site.sh`). Адрес `https://ogelegko.ru/` прописан
+   в `.github/workflows/deploy.yml`: при смене домена поправить там
 
 Любая ошибка останавливает деплой на том же шаге.
 
