@@ -35,28 +35,7 @@
             {% endif %}
         </span>
     </h3>
-    {% if answer.task.shared_context or answer.task.shared_context_image %}
-    <details class="shared-context">
-        <summary>Общее условие (нажмите, чтобы развернуть)</summary>
-        <div class="shared-context-body">
-            {% if answer.task.shared_context_image %}
-            <img src="{{ answer.task.shared_context_image.url }}" alt="Условие" style="max-width:100%;border-radius:4px;">
-            {% endif %}
-            {% if answer.task.shared_context %}
-            <div>{{ answer.task.shared_context|safe }}</div>
-            {% endif %}
-        </div>
-    </details>
-    {% endif %}
-    {% if answer.task.text %}
-    <div class="task-text">{{ answer.task.text|safe }}</div>
-    {% endif %}
-    {% if answer.task.image %}
-    <div class="task-image"><img src="{{ answer.task.image.url }}" alt="Задание {{ answer.task.number }}"></div>
-    {% endif %}
-    {% for extra in answer.task.extra_images.all %}
-    <div class="task-image"><img src="{{ extra.image.url }}" alt="Задание {{ answer.task.number }}"></div>
-    {% endfor %}
+    {% include "exam/_task_body.html" with task=answer.task %}
     <div class="answer-compare">
         <span class="your-answer">Ваш ответ: <strong>{{ answer.student_answer|default:"—" }}</strong></span>
         <span class="correct-answer">Правильный: <strong>{{ answer.task.correct_answer }}</strong></span>

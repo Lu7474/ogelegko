@@ -48,7 +48,7 @@
         <tr>
             <td style="vertical-align:top">
                 <strong>{{ answer.task.number }}</strong>
-                {% if answer.task.text or answer.task.image %}
+                {% if answer.task.text or answer.task.image or answer.task.shared_context or answer.task.shared_context_image or answer.task.extra_images.all %}
                 <details {% if answer.task.manual_grading %}open{% endif %} style="margin-top:4px">
                     <summary style="cursor:pointer;font-size:0.78rem;color:var(--text-muted);user-select:none;list-style:none">
                         {% if answer.task.manual_grading %}▾ задание{% else %}▸ задание{% endif %}
@@ -57,10 +57,16 @@
                         {% if answer.task.shared_context %}
                         <div style="font-size:0.78rem;color:var(--text-muted);margin-bottom:4px;border-left:2px solid var(--border);padding-left:6px">{{ answer.task.shared_context|safe }}</div>
                         {% endif %}
+                        {% if answer.task.shared_context_image %}
+                        <img src="{{ answer.task.shared_context_image.url }}" alt="Условие" style="max-width:300px;margin-top:6px;border-radius:4px">
+                        {% endif %}
                         {{ answer.task.text|safe }}
                         {% if answer.task.image %}
                         <img src="{{ answer.task.image.url }}" style="max-width:300px;margin-top:6px;border-radius:4px">
                         {% endif %}
+                        {% for extra in answer.task.extra_images.all %}
+                        <img src="{{ extra.image.url }}" alt="Задание {{ answer.task.number }}" style="max-width:300px;margin-top:6px;border-radius:4px">
+                        {% endfor %}
                     </div>
                 </details>
                 {% endif %}

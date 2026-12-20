@@ -447,7 +447,7 @@ def results_view(request, attempt_id):
     attempt = get_object_or_404(Attempt, id=attempt_id, student=student, is_finished=True)
 
     answers = attempt.answers.select_related("task").order_by("task__id")
-    wrong_answers = answers.filter(is_correct=False)
+    wrong_answers = answers.filter(is_correct=False).prefetch_related("task__extra_images")
     manual_answers = answers.filter(task__manual_grading=True)
     auto_answers = answers.filter(task__manual_grading=False, task__no_student_input=False)
 
@@ -682,6 +682,7 @@ def view_attempt(request, attempt_id):
     student = request.student
     attempt = get_object_or_404(Attempt, id=attempt_id, student=student, is_finished=True)
     answers = attempt.answers.select_related("task").order_by("task__id")
+    answers = answers.prefetch_related("task__extra_images")
 
     return render(
         request,

@@ -536,6 +536,7 @@ def student_stats(request, student_id):
 def attempt_detail(request, attempt_id):
     attempt = get_object_or_404(Attempt, id=attempt_id, is_finished=True)
     answers = attempt.answers.select_related("task").order_by("task__id")
+    answers = answers.prefetch_related("task__extra_images")
     has_pending = answers.filter(is_correct=None).exists()
     return render(
         request,
