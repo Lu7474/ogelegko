@@ -60,6 +60,17 @@ class AuthTests(TestCase):
         self.assertEqual(resp.status_code, 302)
         self.assertIn("login", resp.url)
 
+    def test_logout_on_second_device_does_not_revive_first(self):
+        credentials = {"full_name": "Тестов Тест Тестович", "password": "test123"}
+        school_computer, phone = Client(), Client()
+        school_computer.post("/login/", credentials)
+        phone.post("/login/", credentials)
+        phone.post("/logout/")
+
+        resp = school_computer.get("/choose/")
+
+        self.assertRedirects(resp, "/login/", fetch_redirect_response=False)
+
 
 class StudentLoginNormalizationTests(TestCase):
     def setUp(self):

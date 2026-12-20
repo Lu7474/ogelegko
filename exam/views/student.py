@@ -64,7 +64,8 @@ def get_student(request):
         return None
     try:
         student = Student.objects.select_related("school_class").get(id=student_id)
-        if student.session_key and student.session_key != request.session.session_key:
+        # empty key means "logged out": no older session may come back
+        if student.session_key != request.session.session_key:
             return None
         return student
     except Student.DoesNotExist:
