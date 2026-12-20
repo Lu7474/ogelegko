@@ -1,5 +1,6 @@
 import json
 import logging
+import random
 from functools import wraps
 
 from django.conf import settings
@@ -150,20 +151,17 @@ def choose_variant(request):
         action = request.POST.get("action")
 
         if action == "random":
-            variant = (
-                Variant.objects.filter(exam_type=student.exam_type, is_active=True)
-                .exclude(number__startswith="ошибки_")
-                .order_by("?")
-                .first()
+            variants = list(
+                Variant.objects.filter(exam_type=student.exam_type, is_active=True).exclude(
+                    number__startswith="ошибки_"
+                )
             )
+            random.shuffle(variants)
+            # pick only among variants that still have attempts left
+            variant = next((v for v in variants if not _check_attempt_limit(student, v)), None)
             if variant:
-                limit_error = _check_attempt_limit(student, variant)
-                if limit_error:
-                    error = limit_error
-                else:
-                    return redirect("start_exam", variant_id=variant.id)
-            else:
-                error = "Нет доступных вариантов"
+                return redirect("start_exam", variant_id=variant.id)
+            error = "Нет доступных вариантов"
 
         elif action == "by_id":
             variant_number = request.POST.get("variant_number", "").strip()

@@ -129,6 +129,32 @@ class ChooseVariantTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "Нет доступных вариантов")
 
+    def test_random_skips_variants_without_attempts_left(self):
+        Variant.objects.filter(id=self.variant.id).update(max_attempts=1)
+        _make_finished_attempt(self.student, self.variant)
+        free = Variant.objects.create(number="cv2", exam_type=ExamType.EGE_PROFILE)
+
+        for _ in range(20):
+            resp = self.client.post("/choose/", {"action": "random"})
+            self.assertRedirects(resp, f"/exam/{free.id}/", fetch_redirect_response=False)
+
+    def test_random_with_all_attempts_used_shows_error(self):
+        Variant.objects.filter(id=self.variant.id).update(max_attempts=1)
+        _make_finished_attempt(self.student, self.variant)
+
+        resp = self.client.post("/choose/", {"action": "random"})
+
+        self.assertContains(resp, "Нет доступных вариантов")
+
+    def test_random_keeps_unlimited_variant_available(self):
+        Variant.objects.filter(id=self.variant.id).update(max_attempts=0)
+        for _ in range(5):
+            _make_finished_attempt(self.student, self.variant)
+
+        resp = self.client.post("/choose/", {"action": "random"})
+
+        self.assertRedirects(resp, f"/exam/{self.variant.id}/", fetch_redirect_response=False)
+
     def test_by_id_found_redirects(self):
         resp = self.client.post("/choose/", {"action": "by_id", "variant_number": "cv1"})
         self.assertRedirects(resp, f"/exam/{self.variant.id}/", fetch_redirect_response=False)
