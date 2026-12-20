@@ -37,6 +37,7 @@ _JOB_TTL = 7200  # 2 часа
 
 def _run_catalog_import_job(job_id, url):
     """Фоновый поток: парсит вариант и добавляет все задания в каталог."""
+    sess = None
     try:
         from ..parsers.sdamgia import import_variant_to_catalog
 
@@ -57,6 +58,8 @@ def _run_catalog_import_job(job_id, url):
         )
     except Exception as e:
         logger.exception("Ошибка импорта в каталог")
+        if sess:  # otherwise the history shows it as running forever
+            CatalogImportSession.objects.filter(id=sess.id).update(status="error", notes=str(e))
         cache.set(
             f"cjob:{job_id}",
             {"status": "error", "added": 0, "errors": [str(e)]},
