@@ -3,6 +3,7 @@
 
 Формат архива:
   manifest.json
+  inline/<путь в media>     — картинки, которые показывает сам HTML задания
   <Имя варианта>/
       variant.json
       tasks/<номер>/
@@ -22,15 +23,24 @@ import zipfile
 from datetime import datetime, timezone
 
 from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
 from django.db import transaction
 
 from exam.models import ExamType, Task, TaskImage, Variant
+from exam.services.task_pictures import (
+    FOLDER,
+    PICTURE_EXTENSIONS,
+    is_safe_picture,
+    media_name,
+    picture_addresses,
+    replace_addresses,
+)
 
 logger = logging.getLogger(__name__)
 
 SUPPORTED_FORMAT_VERSION = 1
 MAX_ZIP_SIZE_BYTES = 200 * 1024 * 1024  # 200 МБ
-MAX_ZIP_FILES = 10_000  # a full variant takes 26+ files: about 300 variants
+MAX_ZIP_FILES = 30_000  # a full variant takes 26+ files and up to ~50 inline pictures
 ALLOWED_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
 _UNSAFE_CHARS_RE = re.compile(r'[/\\:*?"<>|]')
 
@@ -63,6 +73,52 @@ def _read_image_bytes(field) -> bytes | None:
         return None
 
 
+def _is_allowed_inline(path: str) -> bool:
+    """SVG only ever comes from СдамГИА, the other pictures may lie in any folder."""
+    extension = os.path.splitext(path)[1].lower()
+    if extension == ".svg":
+        return path.startswith(f"inline/{FOLDER}/")
+    return path.startswith("inline/") and extension in PICTURE_EXTENSIONS
+
+
+def _export_inline_pictures(zf: zipfile.ZipFile, task, written: set) -> dict:
+    """Кладёт в архив наши картинки из HTML задания: {адрес в тексте: путь в архиве}."""
+    inline = {}
+    for address in picture_addresses(task.text) + picture_addresses(task.shared_context):
+        name = media_name(address)
+        # a file the import would refuse must not make the whole archive unusable
+        if not name or not _is_allowed_inline(f"inline/{name}"):
+            continue
+        path = f"inline/{name}"
+        if path not in written:
+            try:
+                with default_storage.open(name) as f:
+                    zf.writestr(path, f.read())
+            except Exception as e:
+                logger.warning("Картинка %s не попала в архив: %s", name, e)
+                continue
+            written.add(path)
+        inline[address] = path
+    return inline
+
+
+def _restore_inline_pictures(zf: zipfile.ZipFile, inline: dict, restored: dict) -> dict:
+    """Сохраняет картинки из архива: {адрес в тексте: новый адрес}."""
+    for path in inline.values():
+        if path in restored:
+            continue
+        name = path.removeprefix("inline/")
+        content = zf.read(path)
+        same = False
+        if default_storage.exists(name):
+            with default_storage.open(name) as f:
+                same = f.read() == content
+        # another picture under this name is left alone: save() picks a free one
+        saved = name if same else default_storage.save(name, ContentFile(content))
+        restored[path] = default_storage.url(saved)
+    return {address: restored[path] for address, path in inline.items()}
+
+
 def export_variants_to_zip(variants) -> io.BytesIO:
     """
     Экспортирует переданный queryset вариантов в ZIP-архив.
@@ -74,6 +130,7 @@ def export_variants_to_zip(variants) -> io.BytesIO:
     exported_at = datetime.now(tz=timezone.utc).astimezone().isoformat()
 
     manifest_variants = []
+    written_inline: set = set()
 
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         for variant in variants.prefetch_related("tasks__extra_images"):
@@ -146,6 +203,7 @@ def export_variants_to_zip(variants) -> io.BytesIO:
                     "image": image_path,
                     "shared_context_image": shared_image_path,
                     "extra_images": extra_image_paths,
+                    "inline_images": _export_inline_pictures(zf, task, written_inline),
                 }
                 zf.writestr(f"{task_folder}/task.json", json.dumps(task_data, ensure_ascii=False, indent=2))
 
@@ -287,6 +345,14 @@ def import_variants_from_zip(uploaded_file) -> dict:
                     if ext not in ALLOWED_IMAGE_EXTENSIONS:
                         raise ArchiveImportError(f"Недопустимое расширение изображения: {extra_rel!r}.")
 
+                for path in tdata.get("inline_images", {}).values():
+                    if path not in names:
+                        raise ArchiveImportError(f"Изображение {path!r} из {task_json_path} не найдено.")
+                    if not _is_allowed_inline(path):
+                        raise ArchiveImportError(f"Недопустимое изображение: {path!r}.")
+                    if not is_safe_picture(path, zf.read(path)):
+                        raise ArchiveImportError(f"В картинке есть скрипт: {path!r}.")
+
         # --- Импорт в транзакции ---
         _import_all(zf, variants_meta, result)
 
@@ -298,6 +364,7 @@ def _import_all(zf: zipfile.ZipFile, variants_meta: list, result: dict) -> None:
     """Создаёт все объекты в рамках одной атомарной транзакции."""
     now_tag = datetime.now().strftime("%Y%m%d_%H%M")
     existing_numbers = set(Variant.objects.values_list("number", flat=True))
+    restored_inline: dict = {}
 
     for vm in variants_meta:
         v_folder = vm["folder"]
@@ -328,17 +395,22 @@ def _import_all(zf: zipfile.ZipFile, variants_meta: list, result: dict) -> None:
         for task_ref in vdata.get("tasks", []):
             t_folder = f"{v_folder}/{task_ref['folder']}"
             tdata = json.loads(zf.read(f"{t_folder}/task.json"))
+            moved = _restore_inline_pictures(zf, tdata.get("inline_images", {}), restored_inline)
 
             task = Task(
                 variant=variant,
                 number=tdata["number"],
-                text=tdata.get("text", ""),
+                text=replace_addresses(tdata.get("text", ""), moved) if moved else tdata.get("text", ""),
                 correct_answer=tdata.get("correct_answer", ""),
                 source=tdata.get("source", "manual"),
                 points=tdata.get("points", 1),
                 manual_grading=tdata.get("manual_grading", False),
                 no_student_input=tdata.get("no_student_input", False),
-                shared_context=tdata.get("shared_context", ""),
+                shared_context=(
+                    replace_addresses(tdata.get("shared_context", ""), moved)
+                    if moved
+                    else tdata.get("shared_context", "")
+                ),
             )
 
             # основное изображение

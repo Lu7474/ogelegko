@@ -258,9 +258,12 @@ def catalog_import(request):
                 from ..parsers.sdamgia import import_task_to_catalog
 
                 ct, parse_errors = import_task_to_catalog(url, task_number=task_number)
-                if parse_errors:
+                if ct is None:
                     errors.extend(parse_errors)
                 else:
+                    # the task is saved: what is left to say is a remark, not a failure
+                    for note in parse_errors:
+                        messages.warning(request, note)
                     return redirect("admin_catalog")
             else:
                 job_id = create_job(added=0, errors=[])

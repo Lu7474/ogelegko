@@ -15,6 +15,7 @@ from django.db import transaction
 
 from ..exam_spec import EXAMS
 from ..models import CatalogTask, ExamType, Task, TaskSource, Variant
+from ..services.task_pictures import localize_pictures
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +50,17 @@ REQUEST_DELAY = 0.8
 
 class ParserError(Exception):
     pass
+
+
+def _require_text(text):
+    """A task with nothing to read must not be saved as if it were fine."""
+    if not re.sub(r"<(?!img\b)[^>]*>|&nbsp;|\s", "", text, flags=re.IGNORECASE):
+        raise ParserError("пустой текст задания")
+
+
+def _remote_pictures_note(tasks):
+    numbers = ", ".join(str(td["number"]) for td in tasks if td.get("remote_pictures"))
+    return [f"Задания №{numbers}: картинки не скачались, остались ссылками на СдамГИА"] if numbers else []
 
 
 # For a browser "<" right before a letter opens a tag, so "0<x<5" hides the rest
@@ -234,14 +246,17 @@ class SdamgiaParser:
 
     def _get_question_pbodies(self, block):
         """Возвращает pbody-элементы блока, исключая решения и критерии."""
-        skip_prefixes = ["Решение", "Критерии", "Спрятать"]
         result = []
         for pb in block.find_all("div", class_="pbody"):
+            pb_id = pb.get("id") or ""
             clean = pb.get_text(strip=True).replace("\u00ad", "")
-            # Пропускаем решения (с мягкими переносами: Ре­ше­ние)
-            if clean.startswith("Ре") and "Решение" in clean[:15]:
+            # id="sol…" — решение, id="body…" — вопрос: он может начинаться словами
+            # «Решение какого из неравенств…», поэтому на слово смотрим только без id
+            if pb_id.startswith("sol"):
                 continue
-            if any(clean.startswith(p) for p in skip_prefixes):
+            if not pb_id.startswith("body") and clean.startswith("Ре") and "Решение" in clean[:15]:
+                continue
+            if clean.startswith(("Критерии", "Спрятать")):
                 continue
             result.append(pb)
         return result
@@ -331,7 +346,7 @@ class SdamgiaParser:
             # Последний fallback: берём критерии для ручной проверки
             answer = self._extract_criteria_from_block(target_block)
 
-        # pictures stay inside the HTML text, they are not downloaded
+        # the pictures are still links here, the callers copy them with localize_pictures
         return {
             "number": task_number,
             "text": sanitize_html(self._clean_html(text)),
@@ -394,6 +409,15 @@ class SdamgiaParser:
 
     def _extract_answer_from_block(self, block):
         """Извлекает ответ из блока задания."""
+
+        # 0. Официальный ответ в отдельном блоке: без единиц измерения и со всеми
+        #    допустимыми вариантами ("1243,2|1250"), в тексте решения их нет
+        for node in block.find_all("div", class_="answer"):
+            m = re.match(r"Ответ\s*:\s*(.+)", node.get_text(" ", strip=True).replace("\u00ad", ""), re.DOTALL)
+            if m and not node.find("img"):
+                answer = self._clean_answer(m.group(1))
+                if answer and len(answer) < 200:
+                    return answer
 
         # 1. BS4: ищем "Ответ:" и идём вверх по родителям, чтобы захватить
         #    соседние span/b с самим значением ответа.
@@ -487,6 +511,8 @@ class SdamgiaParser:
             i, display_number, pid = args
             try:
                 task = self._parse_problem(pid, base_url, task_number=display_number)
+                _require_text(task["text"])
+                task["text"], task["remote_pictures"] = localize_pictures(task["text"], self._session())
                 logger.info(
                     "  %d/%d №%s (ID %s) — ответ: %s",
                     i,
@@ -581,8 +607,10 @@ def import_task_to_catalog(url, task_number=None):
 
     try:
         task_data = parser._parse_problem(problem_id, base_url, task_number=str(task_number or ""))
+        _require_text(task_data["text"])
     except ParserError as e:
         return None, [str(e)]
+    task_data["text"], task_data["remote_pictures"] = localize_pictures(task_data["text"], parser._session())
 
     correct_answer = task_data["correct_answer"]
     no_input = _is_no_input_task(exam_type, task_number)
@@ -622,7 +650,7 @@ def import_task_to_catalog(url, task_number=None):
     except Exception as e:
         return None, [f"Ошибка сохранения: {e}"]
 
-    return ct, []
+    return ct, _remote_pictures_note([{**task_data, "number": task_number or "?"}])
 
 
 def import_variant_to_catalog(url, session=None):
@@ -698,7 +726,7 @@ def import_variant_to_catalog(url, session=None):
             session.status = "done"
             session.save(update_fields=["tasks_added", "tasks_duplicate", "status"])
 
-    return added, errors
+    return added, errors + _remote_pictures_note(data["tasks"])
 
 
 def import_variant_from_sdamgia(url, variant_number=None):
@@ -783,4 +811,4 @@ def import_variant_from_sdamgia(url, variant_number=None):
             f"Задания с ручной проверкой: {', '.join(map(str, no_answer))}. Учитель проверяет вручную."
         )
 
-    return variant, errors
+    return variant, errors + _remote_pictures_note(data["tasks"])
