@@ -128,7 +128,8 @@ certbot certificates
 ## Автодеплой (GitHub Actions)
 
 При каждом `git push` в ветку `main`:
-1. Файлы копируются на сервер через SCP
+1. Файлы копируются на сервер через SCP. Удалённые из репозитория файлы удаляются и на сервере
+   (`deploy/remove_stale.sh`; `.env`, базу, `media`, `logs`, `venv` он не трогает)
 2. Устанавливаются зависимости (`pip install`)
 3. Применяются миграции (`manage.py migrate`)
 4. Собирается статика (`manage.py collectstatic`)

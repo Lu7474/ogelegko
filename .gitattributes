@@ -1,0 +1,2 @@
+# scripts run on the Linux server: a CRLF ending would break them
+*.sh text eol=lf

@@ -85,6 +85,10 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      # the server compares it with the list of the previous deploy, see deploy/remove_stale.sh
+      - name: List the files of this version
+        run: git -c core.quotepath=off ls-files > deploy_manifest.txt
+
       - name: Copy files to server
         uses: appleboy/scp-action@v0.1.7
         with:
@@ -102,7 +106,9 @@ jobs:
           username: ${{ secrets.SERVER_USER }}
           password: ${{ secrets.SERVER_PASS }}
           script: |
+            set -e
             cd /var/www/ege
+            bash deploy/remove_stale.sh
             echo "=== Deploying commit: $(git rev-parse --short HEAD 2>/dev/null || echo 'no git') ==="
             mkdir -p cache
             venv/bin/pip install -r requirements.txt -q
