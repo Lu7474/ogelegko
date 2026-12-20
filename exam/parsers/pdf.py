@@ -1,15 +1,13 @@
 import logging
 import re
 
-from django.core.cache import cache
 from django.db import transaction
 
 from ..models import CatalogImportSession, CatalogTask, Task, TaskSource, Variant
+from ..services.jobs import finish_job
 from .sdamgia import sanitize_html
 
 logger = logging.getLogger(__name__)
-
-_JOB_TTL = 7200  # 2 часа
 
 _PDF_CONTEXT_BAD_RE = re.compile(
     r"(?:"
@@ -370,14 +368,10 @@ def run_pdf_import_job(job_id, file_paths, exam_type, mode, fmt, session_id):
         if total_errors:
             session.notes = f"Ошибок: {total_errors}"
         session.save(update_fields=["tasks_added", "tasks_duplicate", "status", "notes"])
-        cache.set(
-            f"pjob:{job_id}",
-            {"status": "done", "session_id": session_id, "added": total_added},
-            _JOB_TTL,
-        )
+        finish_job(job_id, "done", session_id=session_id, added=total_added)
     except Exception as e:
         logger.exception("Ошибка PDF-импорта")
-        cache.set(f"pjob:{job_id}", {"status": "error", "session_id": session_id, "error": str(e)}, _JOB_TTL)
+        finish_job(job_id, "error", session_id=session_id, error=str(e))
         try:
             CatalogImportSession.objects.filter(id=session_id).update(status="error", notes=str(e))
         except Exception:

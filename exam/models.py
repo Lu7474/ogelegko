@@ -299,6 +299,22 @@ class CatalogImportSession(models.Model):
         return self.url[:80] + "…" if len(self.url) > 80 else self.url
 
 
+class ImportJob(models.Model):
+    """A background import: what its status page shows (see services/jobs.py)."""
+
+    id = models.CharField(primary_key=True, max_length=36)
+    status = models.CharField("Статус", max_length=20, default="running")
+    data = models.JSONField("Данные", default=dict)
+    session = models.ForeignKey(
+        CatalogImportSession, on_delete=models.SET_NULL, null=True, blank=True, related_name="jobs"
+    )
+    updated_at = models.DateTimeField("Изменена", auto_now=True)
+
+    class Meta:
+        verbose_name = "Фоновая задача"
+        verbose_name_plural = "Фоновые задачи"
+
+
 class CatalogTask(models.Model):
     """Задание в каталоге — независимо от конкретного варианта."""
 

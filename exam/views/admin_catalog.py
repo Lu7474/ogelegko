@@ -6,7 +6,6 @@ import threading
 import uuid
 
 from django.contrib import messages
-from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.http import JsonResponse
@@ -26,11 +25,10 @@ from ..models import (
 )
 from ..parsers.pdf import run_pdf_import_job
 from ..parsers.sdamgia import sanitize_html
+from ..services.jobs import attach_session, create_job, finish_job, read_job
 from .admin_base import _paginate, _safe_int, admin_required
 
 logger = logging.getLogger(__name__)
-
-_JOB_TTL = 7200  # 2 часа
 
 
 # ===== КАТАЛОГ ЗАДАНИЙ =====
@@ -47,25 +45,18 @@ def _run_catalog_import_job(job_id, url):
             url=url,
             status="running",
         )
+        attach_session(job_id, sess)
         added, errors = import_variant_to_catalog(url, session=sess)
         if errors and not added:
             sess.status = "error"
             sess.notes = "\n".join(errors)
             sess.save(update_fields=["status", "notes"])
-        cache.set(
-            f"cjob:{job_id}",
-            {"status": "done", "added": added, "errors": errors, "session_id": sess.id},
-            _JOB_TTL,
-        )
+        finish_job(job_id, "done", added=added, errors=errors, session_id=sess.id)
     except Exception as e:
         logger.exception("Ошибка импорта в каталог")
         if sess:  # otherwise the history shows it as running forever
             CatalogImportSession.objects.filter(id=sess.id).update(status="error", notes=str(e))
-        cache.set(
-            f"cjob:{job_id}",
-            {"status": "error", "added": 0, "errors": [str(e)]},
-            _JOB_TTL,
-        )
+        finish_job(job_id, "error", added=0, errors=[str(e)])
     finally:
         from django.db import connection
 
@@ -266,8 +257,7 @@ def catalog_import(request):
                 else:
                     return redirect("admin_catalog")
             else:
-                job_id = str(uuid.uuid4())
-                cache.set(f"cjob:{job_id}", {"status": "running", "added": 0, "errors": []}, _JOB_TTL)
+                job_id = create_job(added=0, errors=[])
                 threading.Thread(target=_run_catalog_import_job, args=(job_id, url), daemon=True).start()
                 return redirect("admin_catalog_import_status", job_id=job_id)
 
@@ -276,7 +266,7 @@ def catalog_import(request):
 
 @admin_required
 def catalog_import_status(request, job_id):
-    job = cache.get(f"cjob:{job_id}") or {"status": "unknown", "added": 0, "errors": ["Задание не найдено"]}
+    job = read_job(job_id) or {"status": "unknown", "added": 0, "errors": ["Задание не найдено"]}
     if request.GET.get("json"):
         return JsonResponse(job)
     return render(
@@ -576,32 +566,18 @@ def _run_fipi_import_job(job_id, proj, exam_type, theme_filter, session_id):
             import_fipi_to_catalog(proj, exam_type, theme, session_id)
 
         sess = CatalogImportSession.objects.get(id=session_id)
-        cache.set(
-            f"fjob:{job_id}",
-            {
-                "status": "done",
-                "session_id": session_id,
-                "added": sess.tasks_added,
-                "skipped": sess.tasks_skipped,
-                "duplicate": sess.tasks_duplicate,
-                "errors": [],
-            },
-            _JOB_TTL,
+        finish_job(
+            job_id,
+            "done",
+            session_id=session_id,
+            added=sess.tasks_added,
+            skipped=sess.tasks_skipped,
+            duplicate=sess.tasks_duplicate,
+            errors=[],
         )
     except Exception as e:
         logger.exception("Ошибка ФИПИ импорта")
-        cache.set(
-            f"fjob:{job_id}",
-            {
-                "status": "error",
-                "session_id": session_id,
-                "added": 0,
-                "skipped": 0,
-                "duplicate": 0,
-                "errors": [str(e)],
-            },
-            _JOB_TTL,
-        )
+        finish_job(job_id, "error", session_id=session_id, added=0, skipped=0, duplicate=0, errors=[str(e)])
         try:
             CatalogImportSession.objects.filter(id=session_id).update(status="error", notes=str(e))
         except Exception:
@@ -652,12 +628,7 @@ def catalog_fipi_start(request):
         proj_guid=proj,
         status="running",
     )
-    job_id = str(uuid.uuid4())
-    cache.set(
-        f"fjob:{job_id}",
-        {"status": "running", "session_id": sess.id, "added": 0, "skipped": 0, "duplicate": 0, "errors": []},
-        _JOB_TTL,
-    )
+    job_id = create_job(session=sess, session_id=sess.id, added=0, skipped=0, duplicate=0, errors=[])
     threading.Thread(
         target=_run_fipi_import_job,
         args=(job_id, proj, exam_type, theme_filter, sess.id),
@@ -670,7 +641,7 @@ def catalog_fipi_start(request):
 
 @admin_required
 def catalog_fipi_status(request, job_id):
-    job = cache.get(f"fjob:{job_id}") or {
+    job = read_job(job_id) or {
         "status": "unknown",
         "session_id": None,
         "added": 0,
@@ -751,12 +722,7 @@ def catalog_pdf_import(request):
                 url=", ".join(f.name for f in files),
                 status="running",
             )
-            job_id = str(uuid.uuid4())
-            cache.set(
-                f"pjob:{job_id}",
-                {"status": "running", "session_id": sess.id, "added": 0},
-                _JOB_TTL,
-            )
+            job_id = create_job(session=sess, session_id=sess.id, added=0)
             threading.Thread(
                 target=run_pdf_import_job,
                 args=(job_id, file_paths, exam_type, mode, fmt, sess.id),
@@ -773,7 +739,7 @@ def catalog_pdf_import(request):
 
 @admin_required
 def catalog_pdf_import_status(request, job_id):
-    job = cache.get(f"pjob:{job_id}") or {"status": "unknown", "session_id": None, "added": 0}
+    job = read_job(job_id) or {"status": "unknown", "session_id": None, "added": 0}
 
     if job.get("session_id") and job["status"] == "running":
         try:

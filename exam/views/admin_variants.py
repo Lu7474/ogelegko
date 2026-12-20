@@ -2,11 +2,9 @@ import io
 import logging
 import re
 import threading
-import uuid
 import zipfile
 from urllib.parse import urlsplit
 
-from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.http import HttpResponse, JsonResponse
@@ -27,11 +25,10 @@ from ..models import (
 )
 from ..parsers.sdamgia import sanitize_html
 from ..services.docx_builder import build_variant_docx
+from ..services.jobs import create_job, finish_job, read_job
 from .admin_base import _paginate, _safe_int, admin_required
 
 logger = logging.getLogger(__name__)
-
-_JOB_TTL = 7200  # 2 часа
 
 
 # ===== ВАРИАНТЫ =====
@@ -401,22 +398,10 @@ def _run_import_job(job_id, url, variant_number):
         from ..parsers.sdamgia import import_variant_from_sdamgia
 
         variant, parse_errors = import_variant_from_sdamgia(url, variant_number=variant_number or None)
-        cache.set(
-            f"vjob:{job_id}",
-            {
-                "status": "done",
-                "variant_id": variant.id if variant else None,
-                "errors": parse_errors,
-            },
-            _JOB_TTL,
-        )
+        finish_job(job_id, "done", variant_id=variant.id if variant else None, errors=parse_errors)
     except Exception as e:
         logger.exception("Ошибка импорта варианта")
-        cache.set(
-            f"vjob:{job_id}",
-            {"status": "error", "variant_id": None, "errors": [str(e)]},
-            _JOB_TTL,
-        )
+        finish_job(job_id, "error", variant_id=None, errors=[str(e)])
     finally:
         from django.db import connection
 
@@ -439,8 +424,7 @@ def variant_import(request):
         if errors:
             return render(request, "admin/variant_import.html", {"errors": errors})
 
-        job_id = str(uuid.uuid4())
-        cache.set(f"vjob:{job_id}", {"status": "running", "variant_id": None, "errors": []}, _JOB_TTL)
+        job_id = create_job(variant_id=None, errors=[])
         threading.Thread(target=_run_import_job, args=(job_id, url, variant_number), daemon=True).start()
         return redirect("admin_variant_import_status", job_id=job_id)
 
@@ -450,11 +434,7 @@ def variant_import(request):
 @admin_required
 def variant_import_status(request, job_id):
     """Страница/API опроса статуса импорта."""
-    job = cache.get(f"vjob:{job_id}") or {
-        "status": "unknown",
-        "variant_id": None,
-        "errors": ["Задание не найдено"],
-    }
+    job = read_job(job_id) or {"status": "unknown", "variant_id": None, "errors": ["Задание не найдено"]}
 
     if request.GET.get("json"):
         return JsonResponse(job)
