@@ -188,7 +188,7 @@ def _image_width(img_data, max_cm=14):
         return Cm(max_cm)
 
 
-def _render_segments(doc, segments, indent=None, font_size=None, initial_para=None, default_font=None):
+def _render_segments(doc, segments, indent=None, initial_para=None):
     """Рендерит сегменты в документ, создавая параграфы по мере нужды."""
     from docx.shared import Pt
 
@@ -206,9 +206,6 @@ def _render_segments(doc, segments, indent=None, font_size=None, initial_para=No
     def close():
         current[0] = None
 
-    def _apply(run):
-        pass  # font inherited from Normal style
-
     for seg in segments:
         if seg[0] == "text":
             _, text, bold, italic, sup, sub = seg
@@ -219,7 +216,6 @@ def _render_segments(doc, segments, indent=None, font_size=None, initial_para=No
                 run.italic = True
             run.font.superscript = sup
             run.font.subscript = sub
-            _apply(run)
         elif seg[0] == "break":
             close()
         elif seg[0] in ("image", "image_right"):
@@ -277,7 +273,6 @@ def _render_segments(doc, segments, indent=None, font_size=None, initial_para=No
                                 run.italic = True
                             run.font.superscript = seg2[4]
                             run.font.subscript = seg2[5]
-                            _apply(run)
                         elif seg2[0] == "break":
                             p = cell.add_paragraph()
                             p.paragraph_format.space_before = Pt(0)
@@ -387,7 +382,6 @@ def build_variant_docx(variant, include_answers):
     section.left_margin = Cm(2.0)
     section.right_margin = Cm(1.5)
 
-    FS = Pt(11)
     FONT = "Calibri"
 
     def _sp(p, before=0, after=1):
@@ -462,8 +456,6 @@ def build_variant_docx(variant, include_answers):
                 _render_segments(
                     doc,
                     _parse_html_segments(task.shared_context),
-                    font_size=FS,
-                    default_font=FONT,
                 )
 
         ctx_html, body_html = _extract_task_parts(task.text or "")
@@ -474,8 +466,6 @@ def build_variant_docx(variant, include_answers):
                 _render_segments(
                     doc,
                     _parse_html_segments(ctx_html),
-                    font_size=FS,
-                    default_font=FONT,
                 )
 
         th = doc.add_paragraph()
@@ -487,8 +477,6 @@ def build_variant_docx(variant, include_answers):
             _render_segments(
                 doc,
                 _parse_html_segments(body_html),
-                font_size=FS,
-                default_font=FONT,
                 initial_para=th,
             )
 

@@ -6,13 +6,11 @@ import logging
 import re
 import threading
 import time
-import uuid
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urljoin
 
 import requests
 from bs4 import BeautifulSoup
-from django.core.files.base import ContentFile
 from django.db import transaction
 
 from ..models import CatalogTask, ExamType, Task, TaskSource, Variant
@@ -332,12 +330,11 @@ class SdamgiaParser:
             # Последний fallback: берём критерии для ручной проверки
             answer = self._extract_criteria_from_block(target_block)
 
-        # Картинки уже встроены в HTML текст — отдельно не скачиваем
+        # pictures stay inside the HTML text, they are not downloaded
         return {
             "number": task_number,
             "text": sanitize_html(self._clean_html(text)),
             "correct_answer": answer,
-            "image_data": None,
             "source_id": problem_id,
         }
 
@@ -466,48 +463,6 @@ class SdamgiaParser:
                     return answer
         return ""
 
-    def _download_image(self, img_url):
-        """Скачивает изображение и возвращает dict с filename и content."""
-        try:
-            time.sleep(0.5)
-            resp = self.session.get(img_url, timeout=10)
-            resp.raise_for_status()
-
-            ct = resp.headers.get("Content-Type", "")
-            if "png" in ct:
-                ext = ".png"
-            elif "gif" in ct:
-                ext = ".gif"
-            elif "svg" in ct:
-                ext = ".svg"
-            else:
-                ext = ".jpg"
-
-            return {
-                "filename": f"task_{uuid.uuid4().hex[:8]}{ext}",
-                "content": resp.content,
-            }
-        except requests.RequestException as e:
-            logger.warning("Не удалось скачать: %s", e)
-            return None
-
-    def _extract_image_from_block(self, block, base_url):
-        """Извлекает основное изображение задания."""
-        images = block.find_all("img", src=re.compile(r"/get_file\?id="))
-        if not images:
-            return None
-        img_url = urljoin(base_url, images[0].get("src", ""))
-        return self._download_image(img_url)
-
-    def _extract_image_from_pbodies(self, pbodies, base_url):
-        """Извлекает изображение из списка pbody-элементов."""
-        for pb in pbodies:
-            images = pb.find_all("img", src=re.compile(r"/get_file\?id="))
-            if images:
-                img_url = urljoin(base_url, images[0].get("src", ""))
-                return self._download_image(img_url)
-        return None
-
     # ---- Главный метод ----
 
     def parse_variant(self, url):
@@ -546,7 +501,6 @@ class SdamgiaParser:
                     "number": display_number,
                     "text": f"[Ошибка загрузки задания {pid}: {e}]",
                     "correct_answer": "",
-                    "image_data": None,
                     "source_id": pid,
                     "error": str(e),
                 }
@@ -807,9 +761,6 @@ def import_variant_from_sdamgia(url, variant_number=None):
                     no_student_input=no_input,
                     points=default_pts,
                 )
-                if td.get("image_data"):
-                    img = td["image_data"]
-                    task.image.save(img["filename"], ContentFile(img["content"]), save=False)
                 task.save()
 
                 if manual and not td.get("error"):

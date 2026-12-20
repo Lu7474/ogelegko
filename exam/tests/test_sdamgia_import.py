@@ -35,7 +35,6 @@ class FailedDownloadTests(TestCase):
                 "number": task_number,
                 "text": "ok",
                 "correct_answer": "5",
-                "image_data": None,
                 "source_id": problem_id,
             }
 
