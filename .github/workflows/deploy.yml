@@ -7,6 +7,19 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # the server runs PostgreSQL: SQLite would hide, for one, too long strings
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -26,7 +39,7 @@ jobs:
         env:
           DJANGO_SECRET_KEY: ci-test-secret-key
           DJANGO_DEBUG: "True"
-          DATABASE_URL: ""
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
         run: python manage.py test exam --verbosity=2
 
       - name: Check migrations
