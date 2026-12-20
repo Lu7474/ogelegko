@@ -77,7 +77,8 @@ def student_required(view_func):
     def wrapper(request, *args, **kwargs):
         student = get_student(request)
         if not student:
-            request.session.flush()
+            # not a full flush: the same browser may hold an admin login
+            request.session.pop("student_id", None)
             return redirect("login")
         request.student = student
         return view_func(request, *args, **kwargs)

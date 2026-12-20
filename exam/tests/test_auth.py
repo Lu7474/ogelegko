@@ -60,6 +60,23 @@ class AuthTests(TestCase):
         self.assertEqual(resp.status_code, 302)
         self.assertIn("login", resp.url)
 
+    def test_student_page_does_not_log_the_admin_out(self):
+        User.objects.create_user("admin_st", password="pass", is_staff=True)
+        self.client.login(username="admin_st", password="pass")
+
+        self.assertRedirects(self.client.get("/choose/"), "/login/", fetch_redirect_response=False)
+
+        self.assertEqual(self.client.get("/admin/dashboard/").status_code, 200)
+
+    def test_rejected_student_session_forgets_the_student(self):
+        credentials = {"full_name": "Тестов Тест Тестович", "password": "test123"}
+        self.client.post("/login/", credentials)
+        Client().post("/login/", credentials)
+
+        self.client.get("/choose/")
+
+        self.assertNotIn("student_id", self.client.session)
+
     def test_logout_on_second_device_does_not_revive_first(self):
         credentials = {"full_name": "Тестов Тест Тестович", "password": "test123"}
         school_computer, phone = Client(), Client()
