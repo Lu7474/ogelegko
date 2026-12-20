@@ -1,8 +1,9 @@
 {% extends "admin/base_admin.html" %}
+{% load static %}
 {% block title %}{{ student.full_name }} — Статистика{% endblock %}
 
 {% block extra_head %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="{% static 'vendor/chart-4.6.3.umd.min.js' %}"></script>
 {% endblock %}
 
 {% block content %}

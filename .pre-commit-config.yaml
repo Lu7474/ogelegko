@@ -1,3 +1,5 @@
+# third-party files are kept byte for byte
+exclude: ^static/vendor/
 repos:
   # Ruff — линтер и форматтер Python
   - repo: https://github.com/astral-sh/ruff-pre-commit

@@ -144,7 +144,7 @@ document.addEventListener('click', function(e){
     setInterval(function(){ poll(true); }, 30000);
 })();
 </script>
-<script src="https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.min.js"></script>
+<script src="{% static 'vendor/lucide-1.94.0.min.js' %}"></script>
 <script>
 window.refreshIcons = function() {
     if (window.lucide) {
