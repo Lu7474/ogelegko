@@ -84,3 +84,45 @@ class RejectedFormKeepsInputTests(TestCase):
         resp = self._post_new(task_1_image=SimpleUploadedFile("a.png", b"x"))
 
         self.assertContains(resp, "прикрепите заново")
+
+
+class TaskWithoutAnswerTests(TestCase):
+    """A filled task with neither an answer nor manual grading used to vanish silently."""
+
+    def setUp(self):
+        User.objects.create_user("admin_na", password="pass", is_staff=True)
+        self.client = Client()
+        self.client.login(username="admin_na", password="pass")
+
+    def test_unchecking_manual_grading_without_answer_is_refused(self):
+        variant = Variant.objects.create(number="manual", exam_type=ExamType.OGE)
+        Task.objects.create(variant=variant, number="20", correct_answer="", manual_grading=True)
+        data = {"number": "renamed", "exam_type": ExamType.OGE, "max_attempts": "3"}
+        data |= _task_fields("20")
+
+        resp = self.client.post(f"/admin/variants/{variant.id}/edit/", data)
+
+        self.assertContains(resp, "Задания без ответа: №20")
+        variant.refresh_from_db()
+        self.assertEqual(variant.number, "manual")
+        self.assertTrue(variant.tasks.get().manual_grading)
+
+    def test_new_task_with_text_but_no_answer_is_refused(self):
+        data = {"number": "fresh", "exam_type": ExamType.OGE, "max_attempts": "3"}
+        data |= _task_fields(1, answer="5")
+        data |= _task_fields(2, text="условие без ответа")
+
+        resp = self.client.post("/admin/variants/add/", data)
+
+        self.assertContains(resp, "Задания без ответа: №2")
+        self.assertContains(resp, "условие без ответа")
+        self.assertFalse(Variant.objects.filter(number="fresh").exists())
+
+    def test_completely_empty_new_block_is_ignored(self):
+        data = {"number": "fresh", "exam_type": ExamType.OGE, "max_attempts": "3"}
+        data |= _task_fields(1, answer="5")
+        data |= _task_fields(2)
+
+        self.client.post("/admin/variants/add/", data)
+
+        self.assertEqual([t.number for t in Variant.objects.get(number="fresh").tasks.all()], ["1"])

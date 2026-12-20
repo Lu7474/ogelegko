@@ -280,6 +280,12 @@ document.getElementById('addTask').addEventListener('click', function() {
     document.getElementById('tasksContainer').insertAdjacentHTML('beforeend', html);
 });
 
+// Без ручной проверки ответ обязателен: браузер остановит сохранение ещё до отправки
+document.getElementById('tasksContainer').addEventListener('change', function(e) {
+    if (!(e.target.name || '').endsWith('_manual_grading')) return;
+    e.target.closest('.task-form-block').querySelector('input[name$="_answer"]').required = !e.target.checked;
+});
+
 document.getElementById('tasksContainer').addEventListener('click', function(e) {
     if (e.target.classList.contains('remove-task')) {
         e.target.closest('.task-form-block').remove();

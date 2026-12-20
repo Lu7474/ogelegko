@@ -79,6 +79,27 @@ def _with_refused_deletions(variant, form_tasks):
     return tasks + list(posted.values())
 
 
+def _missing_answer_error(request, saved_numbers=()):
+    """Refuse tasks that would be dropped silently: filled in, but no answer and no manual grading."""
+    missing = []
+    for number in _form_numbers(request):
+        field = f"task_{number}_"
+        if request.POST.get(field + "answer", "").strip() or request.POST.get(field + "manual_grading"):
+            continue
+        filled = (
+            number in saved_numbers
+            or request.POST.get(field + "text", "").strip()
+            or request.POST.get(field + "shared_context", "").strip()
+            or request.FILES.get(field + "image")
+            or request.FILES.get(field + "shared_context_image")
+        )
+        if filled:  # an untouched new block is simply skipped
+            missing.append(number)
+    if not missing:
+        return ""
+    return f"Задания без ответа: №{', '.join(missing)}. Введите ответ или отметьте «Ручная проверка»"
+
+
 def _lost_files_note(request):
     # a browser does not send chosen files back, the teacher has to pick them again
     return ". Выбранные картинки прикрепите заново" if request.FILES else ""
@@ -188,6 +209,8 @@ def variant_add(request):
         elif exam_type not in dict(ExamType.choices):
             error = "Выберите тип экзамена"
         else:
+            error = _missing_answer_error(request)
+        if not error:
             try:
                 variant = Variant.objects.create(
                     number=number, exam_type=exam_type, max_attempts=max_attempts
@@ -229,6 +252,9 @@ def variant_edit(request, variant_id):
         if not number:
             error = "Введите номер варианта"
         else:
+            saved_numbers = set(variant.tasks.values_list("number", flat=True))
+            error = _missing_answer_error(request, saved_numbers)
+        if not error:
             try:
                 variant.number = number
                 variant.exam_type = exam_type
