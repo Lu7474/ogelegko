@@ -1,19 +1,26 @@
 # Сгенерировано pip-compile из requirements.in
 # Для обновления: pip-compile requirements.in -o requirements.txt
-Django==5.2.3
+Django==5.2.20
 asgiref==3.11.1
-python-dotenv==1.0.1
+python-dotenv==1.2.2
 openpyxl==3.1.5
-pillow==12.2.0
-sqlparse==0.5.5
+pillow==13.0.0
+sqlparse==0.6.0
 gunicorn==23.0.0
 whitenoise==6.9.0
 dj-database-url==2.3.0
 psycopg2-binary==2.9.10
-requests==2.32.3
+requests==2.34.2
 beautifulsoup4==4.13.4
 cloudinary==1.42.1
 django-cloudinary-storage==0.3.0
 python-docx==1.1.2
 PyMuPDF==1.24.14
 pdfplumber==0.11.9
+# Косвенные зависимости: нижняя граница, потому что в версиях старее есть уязвимости
+certifi>=2026.10.18
+cryptography>=50.0.0
+idna>=3.15
+lxml>=6.1.0
+soupsieve>=2.10  # 3.x и новее требуют Python 3.12
+urllib3>=2.8.0

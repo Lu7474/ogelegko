@@ -1,6 +1,6 @@
 # Продакшен-зависимости (источник для pip-compile)
 # Обновление: pip-compile requirements.in -o requirements.txt
-Django>=5.2
+Django>=5.2,<5.3
 python-dotenv
 openpyxl
 pillow
@@ -15,3 +15,10 @@ django-cloudinary-storage
 python-docx
 PyMuPDF
 pdfplumber
+# Косвенные зависимости: нижняя граница, потому что в версиях старее есть уязвимости
+certifi>=2026.10.18
+cryptography>=50.0.0
+idna>=3.15
+lxml>=6.1.0
+soupsieve>=2.10  # 3.x и новее требуют Python 3.12
+urllib3>=2.8.0
