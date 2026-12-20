@@ -1,11 +1,25 @@
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 
 from ..models import CatalogTask, Task
 from ..parsers import sdamgia
 
 URL = "https://math-oge.sdamgia.ru/test?id=1"
+
+
+class LongTaskTests(SimpleTestCase):
+    def test_long_condition_is_not_cut(self):
+        formula = '<img class="tex" src="https://oge.sdamgia.ru/formula/svg/' + "a" * 60 + '.svg">'
+        condition = ("Описание участка. " + formula) * 40 + " Найдите площадь дома."
+        page = f'<div class="prob_maindiv"><div class="pbody">{condition}</div></div>'
+
+        with patch.object(sdamgia.SdamgiaParser, "_get", return_value=SimpleNamespace(text=page)):
+            task = sdamgia.SdamgiaParser()._parse_problem("7", "https://oge.sdamgia.ru", "1")
+
+        self.assertTrue(task["text"].endswith("Найдите площадь дома."), task["text"][-80:])
+        self.assertEqual(task["text"].count("<img"), 40)
 
 
 class FailedDownloadTests(TestCase):

@@ -335,7 +335,7 @@ class SdamgiaParser:
         # Картинки уже встроены в HTML текст — отдельно не скачиваем
         return {
             "number": task_number,
-            "text": sanitize_html(self._clean_html(text)[:5000]),
+            "text": sanitize_html(self._clean_html(text)),
             "correct_answer": answer,
             "image_data": None,
             "source_id": problem_id,
