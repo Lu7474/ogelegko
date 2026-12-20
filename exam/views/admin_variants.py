@@ -72,6 +72,12 @@ def _form_numbers(request):
     return [m.group(1) for key in request.POST for m in [re.match(r"^task_(.+)_answer$", key)] if m]
 
 
+def _saved_max_number(variant):
+    """Highest stored task number ("19.1" counts as 19): the form numbers new tasks after it."""
+    heads = (number.split(".")[0] for number in variant.tasks.values_list("number", flat=True))
+    return max((int(head) for head in heads if head.isdigit()), default=0)
+
+
 def _tasks_from_form(request, variant=None):
     """Unsaved tasks made of the posted values, to show the form again after a refused save."""
     saved = {task.number: task for task in variant.tasks.all()} if variant else {}
@@ -304,6 +310,7 @@ def variant_edit(request, variant_id):
             "variant": variant,
             "values": values,
             "tasks": tasks,
+            "saved_max_number": _saved_max_number(variant),
             "exam_types": ExamType.choices,
             "sources": TaskSource.choices,
             "error": error,

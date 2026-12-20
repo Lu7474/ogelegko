@@ -223,7 +223,8 @@ function maxTaskNumber() {
 
 // Сервер находит сохранённое задание по номеру, поэтому номер удалённого задания
 // нельзя отдавать новому: к нему прицепились бы чужие картинка и ответы учеников
-const savedMaxNumber = maxTaskNumber();
+// Comes from the database: after a refused save the form may lack some of the stored tasks
+const savedMaxNumber = {{ saved_max_number|default:0 }};
 
 document.getElementById('addTask').addEventListener('click', function() {
     const taskCount = Math.max(savedMaxNumber, maxTaskNumber()) + 1;

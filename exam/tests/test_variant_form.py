@@ -86,6 +86,42 @@ class RejectedFormKeepsInputTests(TestCase):
         self.assertContains(resp, "прикрепите заново")
 
 
+class NextTaskNumberTests(TestCase):
+    """A new task is numbered after the stored ones: the server finds a stored task by its number."""
+
+    def setUp(self):
+        User.objects.create_user("admin_nn", password="pass", is_staff=True)
+        self.client = Client()
+        self.client.login(username="admin_nn", password="pass")
+        Variant.objects.create(number="taken", exam_type=ExamType.OGE)
+        self.variant = Variant.objects.create(number="mine", exam_type=ExamType.OGE)
+        for number in ("1", "2", "19.1"):
+            Task.objects.create(variant=self.variant, number=number, correct_answer="1")
+        self.url = f"/admin/variants/{self.variant.id}/edit/"
+
+    def test_edit_page_starts_after_the_stored_numbers(self):
+        self.assertContains(self.client.get(self.url), "const savedMaxNumber = 19;")
+
+    def test_removed_task_keeps_its_number_busy_after_a_refused_save(self):
+        data = {"number": "taken", "exam_type": ExamType.OGE, "max_attempts": "3"}
+        data |= _task_fields(1, answer="1")
+        data |= _task_fields(2, answer="1")
+
+        resp = self.client.post(self.url, data)
+
+        self.assertNotContains(resp, 'name="task_19.1_answer"')
+        self.assertContains(resp, "const savedMaxNumber = 19;")
+
+    def test_new_variant_has_no_stored_numbers(self):
+        data = {"number": "taken", "exam_type": ExamType.OGE, "max_attempts": "3"}
+        data |= _task_fields(1, answer="1")
+        data |= _task_fields(2, answer="1")
+
+        resp = self.client.post("/admin/variants/add/", data)
+
+        self.assertContains(resp, "const savedMaxNumber = 0;")
+
+
 class TaskWithoutAnswerTests(TestCase):
     """A filled task with neither an answer nor manual grading used to vanish silently."""
 
