@@ -426,8 +426,13 @@ window.addEventListener('beforeunload', e => {
 
 // === Отправка всех ответов на сервер перед завершением ===
 const offlineNotice = document.getElementById('offlineNotice');
+let sendingAnswers = false;
 finishForm.addEventListener('submit', async function(e) {
-    if (finishing) return; // уже сбрасываем — пропускаем рекурсию от .submit()
+    if (finishing) {
+        // a second click while the answers are on their way must not leave the page without them
+        if (sendingAnswers) e.preventDefault();
+        return;
+    }
     e.preventDefault();
     finishing = true;
     offlineNotice.style.display = 'none';
@@ -436,7 +441,9 @@ finishForm.addEventListener('submit', async function(e) {
     answerInputs.forEach(input => {
         if (answerMap[input.dataset.taskNumber]) saves.push(sendAnswer(input));
     });
+    sendingAnswers = true;
     const responses = await Promise.all(saves);
+    sendingAnswers = false;
 
     // nothing may be thrown away until the server has answered: stay on the page
     if (responses.some(r => r === null || r.status >= 500)) {
