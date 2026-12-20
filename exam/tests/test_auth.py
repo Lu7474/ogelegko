@@ -68,6 +68,18 @@ class AuthTests(TestCase):
 
         self.assertEqual(self.client.get("/admin/dashboard/").status_code, 200)
 
+    def test_student_logout_keeps_the_admin_logged_in(self):
+        User.objects.create_user("admin_lo", password="pass", is_staff=True)
+        self.client.login(username="admin_lo", password="pass")
+        self.client.post("/login/", {"full_name": "Тестов Тест Тестович", "password": "test123"})
+
+        self.client.post("/logout/")
+
+        self.assertNotIn("student_id", self.client.session)
+        self.assertEqual(self.client.get("/admin/dashboard/").status_code, 200)
+        self.student.refresh_from_db()
+        self.assertIsNone(self.student.session_key)
+
     def test_rejected_student_session_forgets_the_student(self):
         credentials = {"full_name": "Тестов Тест Тестович", "password": "test123"}
         self.client.post("/login/", credentials)

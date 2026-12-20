@@ -131,7 +131,10 @@ def logout_view(request):
     if student:
         student.session_key = None
         student.save(update_fields=["session_key"])
-    request.session.flush()
+    if request.user.is_authenticated:  # an admin login in this browser stays
+        request.session.pop("student_id", None)
+    else:
+        request.session.flush()
     return redirect("login")
 
 
