@@ -112,8 +112,10 @@ jobs:
             echo "=== Deploying commit: $(git rev-parse --short HEAD 2>/dev/null || echo 'no git') ==="
             mkdir -p cache
             venv/bin/pip install -r requirements.txt -q
+            venv/bin/python manage.py backup_db
             venv/bin/python manage.py migrate --noinput
             venv/bin/python manage.py collectstatic --noinput
             venv/bin/python manage.py create_admin
             systemctl restart ege
+            bash deploy/check_site.sh "${{ vars.SITE_URL || 'https://ogelegko.ru/' }}"
             echo "=== Deploy OK: $(git rev-parse --short HEAD 2>/dev/null) ==="

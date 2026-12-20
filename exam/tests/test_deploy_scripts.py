@@ -3,7 +3,9 @@
 import shutil
 import subprocess
 import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from django.conf import settings
@@ -89,3 +91,36 @@ class RemoveStaleFilesTests(SimpleTestCase):
 
         self.assertNotEqual(result.returncode, 0)
         self.assertTrue((self.root / "exam/a.py").exists())
+
+
+class _Answer(BaseHTTPRequestHandler):
+    status = 200
+
+    def do_GET(self):
+        self.send_response(self.status)
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+@unittest.skipUnless(BASH and shutil.which("curl"), "no bash or curl here")
+class CheckSiteTests(SimpleTestCase):
+    def check(self, status):
+        handler = type("Handler", (_Answer,), {"status": status})
+        server = HTTPServer(("127.0.0.1", 0), handler)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        script = Path(settings.BASE_DIR, "deploy", "check_site.sh").as_posix()
+        url = f"http://127.0.0.1:{server.server_port}/"
+        return subprocess.run([BASH, script, url, "2", "0"], capture_output=True, encoding="utf-8")
+
+    def test_working_site(self):
+        self.assertEqual(self.check(200).returncode, 0)
+
+    def test_broken_site(self):
+        result = self.check(502)
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("answered 502", result.stdout)

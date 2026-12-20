@@ -35,6 +35,22 @@ ssh root@<SERVER_IP>
 psql -U egeuser -d egedb < /tmp/egedb_backup.sql
 ```
 
+### Копии, которые делает деплой
+
+Перед каждой миграцией база сохраняется в `~/ege-backups/` (последние 10 копий, там данные учеников).
+
+Сделать копию вручную:
+```bash
+cd /var/www/ege && venv/bin/python manage.py backup_db
+```
+
+Восстановить (текущее содержимое таблиц будет заменено):
+```bash
+systemctl stop ege
+pg_restore --clean --if-exists -h localhost -U egeuser -d egedb ~/ege-backups/<файл>.dump
+systemctl start ege
+```
+
 ### Подключиться к базе данных прямо на сервере
 
 ```bash
@@ -131,9 +147,14 @@ certbot certificates
 1. Файлы копируются на сервер через SCP. Удалённые из репозитория файлы удаляются и на сервере
    (`deploy/remove_stale.sh`; `.env`, базу, `media`, `logs`, `venv` он не трогает)
 2. Устанавливаются зависимости (`pip install`)
-3. Применяются миграции (`manage.py migrate`)
-4. Собирается статика (`manage.py collectstatic`)
-5. Сайт перезапускается (`systemctl restart ege`)
+3. Делается копия базы (`manage.py backup_db`)
+4. Применяются миграции (`manage.py migrate`)
+5. Собирается статика (`manage.py collectstatic`)
+6. Сайт перезапускается (`systemctl restart ege`)
+7. Проверяется, что сайт отвечает (`deploy/check_site.sh`). Адрес по умолчанию `https://ogelegko.ru/`,
+   другой задаётся переменной репозитория `SITE_URL`
+
+Любая ошибка останавливает деплой на том же шаге.
 
 GitHub Secrets (настроены в репозитории):
 - `SERVER_HOST` — IP-адрес сервера
