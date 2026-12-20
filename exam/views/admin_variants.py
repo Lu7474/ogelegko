@@ -12,7 +12,16 @@ from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from ..models import Answer, Attempt, ExamType, Task, TaskImage, TaskSource, Variant
+from ..models import (
+    REVIEW_VARIANT_PREFIX,
+    Answer,
+    Attempt,
+    ExamType,
+    Task,
+    TaskImage,
+    TaskSource,
+    Variant,
+)
 from ..parsers.sdamgia import sanitize_html
 from ..services.docx_builder import build_variant_docx
 from .admin_base import _safe_int, admin_required
@@ -334,6 +343,25 @@ def variant_duplicate(request, variant_id):
     return redirect("admin_variant_edit", variant_id=new_variant.id)
 
 
+def _with_review_variants(ids):
+    """The variants plus the "repeat mistakes" variants made from their attempts, however deep."""
+    reviews = {}  # attempt id (the tail of the name) -> review variant id
+    for review_id, number in Variant.objects.filter(number__startswith=REVIEW_VARIANT_PREFIX).values_list(
+        "id", "number"
+    ):
+        tail = number.rsplit("_", 1)[-1]
+        if tail.isdigit():
+            reviews[int(tail)] = review_id
+
+    found = set(ids)
+    frontier = set(found)
+    while frontier:
+        attempts = Attempt.objects.filter(variant_id__in=frontier).values_list("id", flat=True)
+        frontier = {reviews[a] for a in attempts if a in reviews} - found
+        found |= frontier
+    return Variant.objects.filter(id__in=found)
+
+
 @admin_required
 @require_POST
 def variant_delete(request, variant_id):
@@ -344,7 +372,7 @@ def variant_delete(request, variant_id):
         variant.id,
         variant.number,
     )
-    variant.delete()
+    _with_review_variants([variant.id]).delete()
     return redirect("admin_variants")
 
 
@@ -605,5 +633,6 @@ def variants_bulk_delete(request):
     """Массовое удаление вариантов."""
     ids = request.POST.getlist("ids")
     if ids:
-        Variant.objects.filter(id__in=ids).delete()
+        chosen = Variant.objects.filter(id__in=ids).values_list("id", flat=True)
+        _with_review_variants(chosen).delete()
     return redirect("admin_variants")
