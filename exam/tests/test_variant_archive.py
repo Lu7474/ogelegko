@@ -243,3 +243,25 @@ class ImportTests(TestCase):
 
         with self.assertRaises(ArchiveImportError):
             import_variants_from_zip(FakeFile())
+
+
+class LargeArchiveTests(TestCase):
+    def test_many_full_variants_survive_export_and_import(self):
+        # 40 OGE variants of 25 tasks are over a thousand files in the archive
+        variants = Variant.objects.bulk_create(
+            [Variant(number=f"big_{i}", exam_type=ExamType.OGE) for i in range(40)]
+        )
+        Task.objects.bulk_create(
+            [
+                Task(variant=variant, number=str(number), correct_answer="1")
+                for variant in variants
+                for number in range(1, 26)
+            ]
+        )
+        archive = export_variants_to_zip(Variant.objects.all())
+        Variant.objects.all().delete()
+
+        result = import_variants_from_zip(archive)
+
+        self.assertEqual(result["variants_created"], 40)
+        self.assertEqual(result["tasks_created"], 1000)

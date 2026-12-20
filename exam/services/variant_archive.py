@@ -27,7 +27,7 @@ from exam.models import ExamType, Task, TaskImage, Variant
 
 SUPPORTED_FORMAT_VERSION = 1
 MAX_ZIP_SIZE_BYTES = 200 * 1024 * 1024  # 200 МБ
-MAX_ZIP_FILES = 1000
+MAX_ZIP_FILES = 10_000  # a full variant takes 26+ files: about 300 variants
 ALLOWED_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
 _UNSAFE_CHARS_RE = re.compile(r'[/\\:*?"<>|]')
 
