@@ -4,13 +4,15 @@ import re
 import threading
 import uuid
 import zipfile
+from urllib.parse import urlsplit
 
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils.http import content_disposition_header
+from django.urls import reverse
+from django.utils.http import content_disposition_header, url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from ..models import (
@@ -25,7 +27,7 @@ from ..models import (
 )
 from ..parsers.sdamgia import sanitize_html
 from ..services.docx_builder import build_variant_docx
-from .admin_base import _safe_int, admin_required
+from .admin_base import _paginate, _safe_int, admin_required
 
 logger = logging.getLogger(__name__)
 
@@ -45,16 +47,28 @@ def variant_list(request):
     if exam_filter and exam_filter in dict(ExamType.choices):
         variants = variants.filter(exam_type=exam_filter)
     variants = variants.order_by("-created_at", "-id")
+    page_obj = _paginate(request, variants)
 
     return render(
         request,
         "admin/variants.html",
         {
-            "variants": variants,
+            "variants": page_obj,
+            "page_obj": page_obj,
             "exam_types": ExamType.choices,
             "exam_filter": exam_filter,
         },
     )
+
+
+def _back_to_list(request):
+    """The list page an action was started from: the page number and the filter are kept."""
+    referer = request.META.get("HTTP_REFERER", "")
+    if url_has_allowed_host_and_scheme(referer, {request.get_host()}, request.is_secure()) and urlsplit(
+        referer
+    ).path == reverse("admin_variants"):
+        return redirect(referer)
+    return redirect("admin_variants")
 
 
 def _form_numbers(request):
@@ -307,7 +321,7 @@ def variant_toggle(request, variant_id):
     variant = get_object_or_404(Variant, id=variant_id)
     variant.is_active = not variant.is_active
     variant.save(update_fields=["is_active"])
-    return redirect("admin_variants")
+    return _back_to_list(request)
 
 
 @admin_required
@@ -375,7 +389,7 @@ def variant_delete(request, variant_id):
         variant.number,
     )
     _with_review_variants([variant.id]).delete()
-    return redirect("admin_variants")
+    return _back_to_list(request)
 
 
 # ===== ИМПОРТ ВАРИАНТА =====
@@ -619,7 +633,7 @@ def variants_bulk_toggle(request):
     action = request.POST.get("action")
     if ids and action in ("activate", "hide"):
         Variant.objects.filter(id__in=ids).update(is_active=(action == "activate"))
-    return redirect("admin_variants")
+    return _back_to_list(request)
 
 
 @admin_required
@@ -630,4 +644,4 @@ def variants_bulk_delete(request):
     if ids:
         chosen = Variant.objects.filter(id__in=ids).values_list("id", flat=True)
         _with_review_variants(chosen).delete()
-    return redirect("admin_variants")
+    return _back_to_list(request)

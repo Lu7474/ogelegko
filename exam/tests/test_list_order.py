@@ -48,5 +48,5 @@ class AdminListOrderTests(TestCase):
     def test_variants_go_newest_first(self):
         variants = self.client.get("/admin/variants/").context["variants"]
 
-        self.assertTrue(variants.ordered)
+        self.assertTrue(variants.paginator.object_list.ordered)
         self.assertEqual([v.number for v in variants], ["new", "middle", "old"])
