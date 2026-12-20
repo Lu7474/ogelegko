@@ -133,7 +133,9 @@ def dashboard(request):
 
     pending_grading = Attempt.objects.filter(is_finished=True, answers__is_correct=None).distinct().count()
 
-    classes = SchoolClass.objects.filter(is_active=True).annotate(student_count=Count("students"))
+    classes = (
+        SchoolClass.objects.filter(is_active=True).annotate(student_count=Count("students")).order_by("name")
+    )
     class_stats_list = []
     for sc in classes:
         attempts_qs = Attempt.objects.filter(student__school_class=sc, is_finished=True).exclude_review()

@@ -43,6 +43,7 @@ def variant_list(request):
     )
     if exam_filter and exam_filter in dict(ExamType.choices):
         variants = variants.filter(exam_type=exam_filter)
+    variants = variants.order_by("-created_at", "-id")
 
     return render(
         request,

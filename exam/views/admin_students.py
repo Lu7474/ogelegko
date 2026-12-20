@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 @admin_required
 def class_list(request):
-    classes = SchoolClass.objects.annotate(student_count=Count("students"))
+    classes = SchoolClass.objects.annotate(student_count=Count("students")).order_by("name")
     return render(request, "admin/classes.html", {"classes": classes})
 
 
@@ -276,6 +276,7 @@ def student_list(request):
         )
         students = students.filter(Exists(pending))
 
+    students = students.order_by("school_class__name", "full_name", "id")
     paginator = Paginator(students, 50)
     page_obj = paginator.get_page(request.GET.get("page"))
     classes = SchoolClass.objects.all()
