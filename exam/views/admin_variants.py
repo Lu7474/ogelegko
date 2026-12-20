@@ -10,6 +10,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_POST
 
 from ..models import (
@@ -505,22 +506,17 @@ def variant_stats(request, variant_id):
 @admin_required
 def variant_print_docx(request, variant_id, mode):
     """Скачать docx: mode='teacher' (с ответами) или 'student' (без)."""
-    from urllib.parse import quote
-
     variant = get_object_or_404(Variant, id=variant_id)
     safe_num = variant.number.replace("/", "-")
     include_answers = mode == "teacher"
-    suffix = "_answers" if include_answers else ""
 
     buf = build_variant_docx(variant, include_answers=include_answers)
 
-    fname = f"{safe_num}_variant{suffix}.docx"
-    fname_utf8 = quote(f"{safe_num} вариант.docx")
     response = HttpResponse(
         buf,
         content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     )
-    response["Content-Disposition"] = f"attachment; filename=\"{fname}\"; filename*=UTF-8''{fname_utf8}"
+    response["Content-Disposition"] = content_disposition_header(True, f"{safe_num} вариант.docx")
     return response
 
 
@@ -536,12 +532,8 @@ def variants_print_zip(request):
     if not variants.exists():
         return HttpResponse("Варианты не найдены", status=404)
 
-    from urllib.parse import quote
-
     numbers = [v.number for v in variants]
-    safe_numbers = ", ".join(n.replace("/", "-") for n in numbers)
-    zip_name_ascii = f"{safe_numbers}.zip"
-    zip_name_utf8 = quote(f"{', '.join(numbers)}.zip")
+    zip_name = ", ".join(n.replace("/", "-") for n in numbers) + ".zip"
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -552,9 +544,7 @@ def variants_print_zip(request):
 
     buf.seek(0)
     response = HttpResponse(buf, content_type="application/zip")
-    response["Content-Disposition"] = (
-        f"attachment; filename=\"{zip_name_ascii}\"; filename*=UTF-8''{zip_name_utf8}"
-    )
+    response["Content-Disposition"] = content_disposition_header(True, zip_name)
     return response
 
 

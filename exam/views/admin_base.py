@@ -1,6 +1,5 @@
 import datetime
 import logging
-import urllib.parse
 from functools import wraps
 
 from django.conf import settings as django_settings
@@ -11,6 +10,7 @@ from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
+from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_POST
 
 from ..models import REVIEW_VARIANT_PREFIX, Attempt, SchoolClass, Student, Variant
@@ -182,12 +182,6 @@ def _get_export_filename(class_id, variant_id, ext):
     return "_".join(parts) + "." + ext
 
 
-def _content_disposition(filename):
-    """RFC 5987-совместимый заголовок для кириллических имён файлов."""
-    safe = urllib.parse.quote(filename, safe="")
-    return f"attachment; filename=\"{filename}\"; filename*=UTF-8''{safe}"
-
-
 def _set_cell_bg(cell, hex_color):
     """Фон ячейки Word через XML (убирает предыдущий shd)."""
     from docx.oxml import OxmlElement
@@ -353,7 +347,7 @@ def export_results(request):
 
     filename = _get_export_filename(class_id, variant_id, "xlsx")
     response = HttpResponse(content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    response["Content-Disposition"] = _content_disposition(filename)
+    response["Content-Disposition"] = content_disposition_header(True, filename)
     wb.save(response)
     return response
 
@@ -541,6 +535,6 @@ def export_results_docx(request):
     response = HttpResponse(
         content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     )
-    response["Content-Disposition"] = _content_disposition(filename)
+    response["Content-Disposition"] = content_disposition_header(True, filename)
     doc.save(response)
     return response
