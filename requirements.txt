@@ -1,26 +1,97 @@
-# Сгенерировано pip-compile из requirements.in
-# Для обновления: pip-compile requirements.in -o requirements.txt
-Django==5.2.20
+# Сгенерировано pip-compile из requirements.in на Python 3.11; зафиксированы все пакеты.
+# Обновление: pip-compile --strip-extras requirements.in -o requirements.txt,
+# затем вернуть строку soupsieve для Python 3.12+ (см. requirements.in).
 asgiref==3.11.1
-python-dotenv==1.2.2
-openpyxl==3.1.5
-pillow==13.0.0
-sqlparse==0.6.0
-gunicorn==23.0.0
-whitenoise==6.9.0
-dj-database-url==2.3.0
-psycopg2-binary==2.9.10
-requests==2.34.2
+    # via django
 beautifulsoup4==4.13.4
+    # via -r requirements.in
+certifi==2026.11.20
+    # via
+    #   -r requirements.in
+    #   cloudinary
+    #   requests
+cffi==2.1.1
+    # via cryptography
+charset-normalizer==3.5.3
+    # via
+    #   pdfminer-six
+    #   requests
 cloudinary==1.42.1
+    # via
+    #   -r requirements.in
+    #   django-cloudinary-storage
+cryptography==51.0.1
+    # via
+    #   -r requirements.in
+    #   pdfminer-six
+dj-database-url==2.3.0
+    # via -r requirements.in
+django==5.2.20
+    # via
+    #   -r requirements.in
+    #   dj-database-url
 django-cloudinary-storage==0.3.0
-python-docx==1.1.2
-PyMuPDF==1.24.14
+    # via -r requirements.in
+et-xmlfile==2.0.0
+    # via openpyxl
+gunicorn==23.0.0
+    # via -r requirements.in
+idna==3.22
+    # via
+    #   -r requirements.in
+    #   requests
+lxml==6.2.1
+    # via
+    #   -r requirements.in
+    #   python-docx
+openpyxl==3.1.5
+    # via -r requirements.in
+packaging==26.4
+    # via gunicorn
+pdfminer-six==20251230
+    # via pdfplumber
 pdfplumber==0.11.9
-# Косвенные зависимости: нижняя граница, потому что в версиях старее есть уязвимости
-certifi>=2026.10.18
-cryptography>=50.0.0
-idna>=3.15
-lxml>=6.1.0
-soupsieve>=2.10  # 3.x и новее требуют Python 3.12
-urllib3>=2.8.0
+    # via -r requirements.in
+pillow==13.0.0
+    # via
+    #   -r requirements.in
+    #   pdfplumber
+psycopg2-binary==2.9.10
+    # via -r requirements.in
+pycparser==3.12
+    # via cffi
+pymupdf==1.24.14
+    # via -r requirements.in
+pypdfium2==5.15.2
+    # via pdfplumber
+python-docx==1.1.2
+    # via -r requirements.in
+python-dotenv==1.2.2
+    # via -r requirements.in
+requests==2.34.2
+    # via
+    #   -r requirements.in
+    #   django-cloudinary-storage
+six==1.17.0
+    # via cloudinary
+soupsieve==2.10; python_version < "3.12"
+soupsieve==4.1.6; python_version >= "3.12"
+    # via
+    #   -r requirements.in
+    #   beautifulsoup4
+sqlparse==0.6.0
+    # via django
+typing-extensions==4.16.0
+    # via
+    #   beautifulsoup4
+    #   dj-database-url
+    #   python-docx
+tzdata==2026.6
+    # via django
+urllib3==2.8.1
+    # via
+    #   -r requirements.in
+    #   cloudinary
+    #   requests
+whitenoise==6.9.0
+    # via -r requirements.in

@@ -1,5 +1,5 @@
 # Продакшен-зависимости (источник для pip-compile)
-# Обновление: pip-compile requirements.in -o requirements.txt
+# Обновление: pip-compile --strip-extras requirements.in -o requirements.txt
 Django>=5.2,<5.3
 python-dotenv
 openpyxl
@@ -20,5 +20,9 @@ certifi>=2026.10.18
 cryptography>=50.0.0
 idna>=3.15
 lxml>=6.1.0
-soupsieve>=2.10  # 3.x и новее требуют Python 3.12
+# В 2.10 (последней для Python 3.11) есть уязвимости в разборе CSS-селекторов,
+# проект их не использует. Исправления только для Python 3.12+. pip-compile на 3.11
+# оставляет одну строку: вторую в requirements.txt надо вернуть руками.
+soupsieve>=2.10; python_version < "3.12"
+soupsieve>=4.0; python_version >= "3.12"
 urllib3>=2.8.0

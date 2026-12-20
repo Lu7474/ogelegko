@@ -7,6 +7,10 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # 3.11: the oldest the pins are made for, 3.12: what Docker runs
+        python-version: ["3.11", "3.12"]
     # the server runs PostgreSQL: SQLite would hide, for one, too long strings
     services:
       postgres:
@@ -27,7 +31,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python-version }}
 
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
@@ -48,6 +52,31 @@ jobs:
           DJANGO_DEBUG: "True"
           DATABASE_URL: ""
         run: python manage.py makemigrations --check --dry-run
+
+  # apart from "deploy": a new advisory must be seen, but must not block an urgent fix
+  audit:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      # the ignored ones are soupsieve on 3.11: it has no fixed release, see requirements.in
+      - name: Check dependencies for known vulnerabilities
+        run: |
+          pip install pip-audit==2.10.1
+          pip-audit -r requirements.txt --no-deps \
+            --ignore-vuln CVE-2026-126190 \
+            --ignore-vuln CVE-2026-126191 \
+            --ignore-vuln CVE-2026-126193
 
   deploy:
     runs-on: ubuntu-latest
