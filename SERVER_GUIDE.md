@@ -1,14 +1,16 @@
 # Гайд по управлению сервером ogelegko.ru
 
-> **Безопасность:** реальные IP, пароли и ключи хранятся в `.env` и GitHub Secrets.
-> Перед публичным релизом репозитория — сменить пароли/ключи.
+> **Безопасность:** репозиторий публичный. Реальные IP, пароли и ключи — только в `.env` на сервере
+> и в GitHub Secrets, в коммиты их не добавлять.
 
 ## Подключение по SSH
 
 ```bash
 ssh root@<SERVER_IP>
-# Пароль хранится в GitHub Secret SERVER_PASS
+# Пароль — тот же, что в GitHub Secret SERVER_PASS
 ```
+
+Значение секрета в GitHub посмотреть нельзя, только заменить: пароль храни и у себя (например, в менеджере паролей).
 
 ---
 
@@ -16,10 +18,12 @@ ssh root@<SERVER_IP>
 
 ### Скачать дамп базы данных
 
-**Шаг 1.** Подключись к серверу и создай дамп:
+Команды ниже спросят пароль базы — он внутри `DATABASE_URL` в `.env` на сервере.
+
+**Шаг 1.** Подключись к серверу и создай дамп (с `--clean --if-exists` его можно загрузить поверх существующей базы):
 ```bash
 ssh root@<SERVER_IP>
-pg_dump -U egeuser -d egedb > /tmp/egedb_backup.sql
+pg_dump --clean --if-exists -h localhost -U egeuser -d egedb > /tmp/egedb_backup.sql
 ```
 
 **Шаг 2.** Скачай файл на компьютер (в cmd/PowerShell на своём компе):
@@ -29,11 +33,17 @@ scp root@<SERVER_IP>:/tmp/egedb_backup.sql C:\Users\<USERNAME>\Desktop\egedb_bac
 
 ### Загрузить дамп на сервер
 
+Данные в таблицах из дампа будут заменены. Нужен дамп, снятый командой из шага 1.
+
 ```bash
 scp C:\Users\<USERNAME>\Desktop\egedb_backup.sql root@<SERVER_IP>:/tmp/egedb_backup.sql
 ssh root@<SERVER_IP>
-psql -U egeuser -d egedb < /tmp/egedb_backup.sql
+systemctl stop ege
+psql -h localhost -U egeuser -d egedb -v ON_ERROR_STOP=1 --single-transaction -f /tmp/egedb_backup.sql
+systemctl start ege
 ```
+
+При ошибке загрузка откатывается целиком, база остаётся как была. Сайт всё равно нужно запустить обратно.
 
 ### Копии, которые делает деплой
 
@@ -54,7 +64,7 @@ systemctl start ege
 ### Подключиться к базе данных прямо на сервере
 
 ```bash
-psql -U egeuser -d egedb
+psql -h localhost -U egeuser -d egedb
 ```
 
 Полезные команды внутри psql:
@@ -117,6 +127,19 @@ ADMIN_USERNAME=<ADMIN_USERNAME>
 ADMIN_PASSWORD=<ADMIN_PASSWORD>
 ```
 
+`ADMIN_PASSWORD` задавай обязательно: без него администратор создаётся с паролем по умолчанию из открытого кода.
+
+Необязательные переменные:
+
+| Переменная | Что делает |
+|---|---|
+| `ADMIN_EMAIL` | Куда слать письма об ошибках сайта (без неё письма не отправляются) |
+| `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | Ящик, с которого уходят эти письма |
+| `EMAIL_HOST`, `EMAIL_PORT` | SMTP-сервер, по умолчанию `smtp.gmail.com` и `587` |
+| `CLOUDINARY_URL` | Хранить загружаемые картинки в Cloudinary, а не в `media/` |
+| `LOGIN_MAX_ATTEMPTS`, `LOGIN_COOLDOWN_SECONDS` | Ограничение входа, по умолчанию 5 попыток и 300 секунд |
+| `BACKUP_DIR` | Папка для копий базы, по умолчанию `~/ege-backups` |
+
 После изменения .env — перезапустить сайт:
 ```bash
 systemctl restart ege
@@ -143,18 +166,24 @@ certbot certificates
 
 ## Автодеплой (GitHub Actions)
 
-При каждом `git push` в ветку `main`:
+При каждом `git push` в ветку `main` сначала идут проверки на Python 3.11 и 3.12: `ruff`, тесты на PostgreSQL
+и проверка, что все миграции созданы. Деплой начинается, только если они прошли:
 1. Файлы копируются на сервер через SCP. Удалённые из репозитория файлы удаляются и на сервере
    (`deploy/remove_stale.sh`; `.env`, базу, `media`, `logs`, `venv` он не трогает)
 2. Устанавливаются зависимости (`pip install`)
 3. Делается копия базы (`manage.py backup_db`)
 4. Применяются миграции (`manage.py migrate`)
 5. Собирается статика (`manage.py collectstatic`)
-6. Сайт перезапускается (`systemctl restart ege`)
-7. Проверяется, что сайт отвечает (`deploy/check_site.sh`). Адрес `https://ogelegko.ru/` прописан
+6. Создаётся администратор, если его ещё нет (`manage.py create_admin`)
+7. Сайт перезапускается (`systemctl restart ege`)
+8. Проверяется, что сайт отвечает (`deploy/check_site.sh`). Адрес `https://ogelegko.ru/` прописан
    в `.github/workflows/deploy.yml`: при смене домена поправить там
 
 Любая ошибка останавливает деплой на том же шаге.
+
+Отдельно от деплоя `pip-audit` ищет уязвимости в зависимостях: его провал деплой не блокирует.
+
+На сервере нужен Python 3.11 или новее.
 
 GitHub Secrets (настроены в репозитории):
 - `SERVER_HOST` — IP-адрес сервера
@@ -178,8 +207,11 @@ curl -s -o /dev/null -w "%{http_code}" https://ogelegko.ru/
 
 ### После импорта
 
-1. Зайди в `/admin/catalog/` → вкладка **«Без правильного ответа»** — заполни ответы.
-2. Зайди в `/admin/variants/` — активируй нужные варианты.
+Задания из PDF приходят без ответов и с включённой «Ручной проверкой», поэтому во вкладке «Без правильного ответа»
+их **нет**. Чтобы ответ проверялся автоматически, впиши его и сними галку «Ручная проверка».
+
+1. Задания каталога: `/admin/catalog/` → фильтр по источнику **«Распечатай и реши»** → «Изм.».
+2. Варианты: `/admin/variants/` → открой вариант, заполни ответы и активируй его (после импорта варианты скрыты).
 
 ---
 

@@ -19,6 +19,7 @@
 - `config/` — Django config (settings.py, urls.py, wsgi, asgi)
 - `exam/` — main app:
   - `models.py` — все модели
+  - `exam_spec.py` — правила экзаменов (время, число заданий, шкалы баллов), менять только здесь
   - `views/student.py` — представления для учеников
   - `views/admin_base.py` — хелперы, логин/логаут, дашборд, экспорт
   - `views/admin_students.py` — классы, ученики, попытки
@@ -28,9 +29,14 @@
   - `parsers/` — sdamgia.py, fipi.py, pdf.py
   - `services/variant_archive.py` — экспорт/импорт вариантов в ZIP
   - `services/docx_builder.py` — рендеринг вариантов и результатов в DOCX
-  - `tests/` — тесты (test_auth, test_exam, test_admin, test_catalog, test_security, test_utils, test_variant_archive, test_student_views, test_admin_classes, test_admin_students, test_admin_variants, test_admin_api)
+  - `services/jobs.py` — статусы фоновых импортов (модель `ImportJob`)
+  - `management/commands/` — `backup_db`, `create_admin`
+  - `templatetags/exam_tags.py` — теги шаблонов
+  - `tests/` — тесты, файлы `test_*.py`
+- `deploy/` — `remove_stale.sh`, `check_site.sh` (запускаются при деплое)
+- `.github/workflows/deploy.yml` — проверки и деплой; push в `main` = деплой в прод
 - `templates/` — HTML templates
-- `static/` — static files
+- `static/` — static files (`static/vendor/` — сторонние библиотеки, не править)
 - `media/` — user uploads (local dev only)
 - `env/` — virtual environment (do not touch)
 
@@ -44,7 +50,8 @@ Always do two `git add` calls before committing: once to stage, then after ruff 
 - Tests: `env/Scripts/python.exe manage.py test exam`
 - Shell: `env/Scripts/python.exe manage.py shell`
 - Lint: `env/Scripts/ruff.exe check . --fix`
-- Dependencies: `env/Scripts/pip.exe install -r requirements.txt`
+- Dependencies: `env/Scripts/pip.exe install -r requirements-dev.txt` (prod + ruff, pre-commit, pip-tools)
+- `requirements.txt` is generated from `requirements.in` by pip-compile (see the header of both files): edit `requirements.in`, not `requirements.txt`
 
 ## Constraints
 - NEVER read `.env`, `db.sqlite3`, `*.log`
