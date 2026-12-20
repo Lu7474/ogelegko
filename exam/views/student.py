@@ -68,6 +68,8 @@ def get_student(request):
         # empty key means "logged out": no older session may come back
         if student.session_key != request.session.session_key:
             return None
+        if not student.school_class.is_active:  # the class is archived
+            return None
         return student
     except Student.DoesNotExist:
         return None
@@ -103,25 +105,33 @@ def login_view(request):
             full_name = normalize_full_name(request.POST.get("full_name", ""))
             password = request.POST.get("password", "").strip()
 
+            archived = False
             if full_name and password:
                 for student in Student.objects.filter(full_name__iexact=full_name).select_related(
                     "school_class"
                 ):
-                    if student.check_password(password):
-                        _clear_login_fails(request, "student_login")
-                        request.session.cycle_key()
-                        request.session["student_id"] = student.id
-                        request.session.save()
-                        student.session_key = request.session.session_key
-                        student.save(update_fields=["session_key"])
-                        logger.info("Вход ученика ID=%d (IP: %s)", student.id, _get_client_ip(request))
-                        return redirect("choose_variant")
+                    if not student.check_password(password):
+                        continue
+                    if not student.school_class.is_active:
+                        archived = True  # a namesake in an active class may still match
+                        continue
+                    _clear_login_fails(request, "student_login")
+                    request.session.cycle_key()
+                    request.session["student_id"] = student.id
+                    request.session.save()
+                    student.session_key = request.session.session_key
+                    student.save(update_fields=["session_key"])
+                    logger.info("Вход ученика ID=%d (IP: %s)", student.id, _get_client_ip(request))
+                    return redirect("choose_variant")
 
-            _record_failed_login(request, "student_login")
-            logger.warning(
-                "Неудачный вход ученика: %s (IP: %s)", full_name[:3] + "***", _get_client_ip(request)
-            )
-            error = "Неверное ФИО или пароль"
+            if archived:
+                error = "Класс в архиве. Обратитесь к учителю."
+            else:
+                _record_failed_login(request, "student_login")
+                logger.warning(
+                    "Неудачный вход ученика: %s (IP: %s)", full_name[:3] + "***", _get_client_ip(request)
+                )
+                error = "Неверное ФИО или пароль"
 
     return render(request, "exam/login.html", {"error": error})
 
