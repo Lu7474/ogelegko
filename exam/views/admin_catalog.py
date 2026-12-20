@@ -738,6 +738,10 @@ def catalog_pdf_import(request):
                         out.write(chunk)
                 file_paths.append(dest)
 
+            if errors:  # nothing will be imported, so the accepted files must not stay
+                for dest in file_paths:
+                    os.remove(dest)
+
         if not errors and file_paths:
             sess = CatalogImportSession.objects.create(
                 source=TaskSource.PRINT_SOLVE,
