@@ -1,7 +1,6 @@
 import io
 import logging
 import re
-import threading
 import zipfile
 from urllib.parse import urlsplit
 
@@ -25,7 +24,7 @@ from ..models import (
 )
 from ..parsers.sdamgia import sanitize_html
 from ..services.docx_builder import build_variant_docx
-from ..services.jobs import create_job, finish_job, read_job
+from ..services.jobs import create_job, finish_job, read_job, start_job
 from .admin_base import _paginate, _safe_int, admin_required
 
 logger = logging.getLogger(__name__)
@@ -425,7 +424,7 @@ def variant_import(request):
             return render(request, "admin/variant_import.html", {"errors": errors})
 
         job_id = create_job(variant_id=None, errors=[])
-        threading.Thread(target=_run_import_job, args=(job_id, url, variant_number), daemon=True).start()
+        start_job(job_id, _run_import_job, job_id, url, variant_number)
         return redirect("admin_variant_import_status", job_id=job_id)
 
     return render(request, "admin/variant_import.html", {"errors": []})

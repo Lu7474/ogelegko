@@ -13,8 +13,8 @@ from django.utils import timezone
 
 from ..models import CatalogImportSession, ExamType, ImportJob
 from ..parsers import fipi, pdf, sdamgia
+from ..services import jobs
 from ..services.jobs import create_job, read_job
-from ..views import admin_catalog, admin_variants
 
 
 class _Thread:
@@ -36,10 +36,9 @@ class ImportJobStatusTests(TestCase):
         self.client = Client()
         self.client.login(username="teacher", password="pass")
         _Thread.started = []
-        for module in (admin_catalog, admin_variants):
-            patcher = patch.object(module.threading, "Thread", _Thread)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        patcher = patch.object(jobs.threading, "Thread", _Thread)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         patcher = patch.object(connection, "close")  # a job closes the connection of its own thread
         patcher.start()
         self.addCleanup(patcher.stop)

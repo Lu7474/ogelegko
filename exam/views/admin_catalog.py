@@ -2,7 +2,6 @@ import json
 import logging
 import os
 import re
-import threading
 import uuid
 
 from django.contrib import messages
@@ -25,7 +24,14 @@ from ..models import (
 )
 from ..parsers.pdf import run_pdf_import_job
 from ..parsers.sdamgia import sanitize_html
-from ..services.jobs import attach_session, create_job, finish_job, read_job
+from ..services.jobs import (
+    attach_session,
+    create_job,
+    expire_stale_jobs,
+    finish_job,
+    read_job,
+    start_job,
+)
 from .admin_base import _paginate, _safe_int, admin_required
 
 logger = logging.getLogger(__name__)
@@ -258,7 +264,7 @@ def catalog_import(request):
                     return redirect("admin_catalog")
             else:
                 job_id = create_job(added=0, errors=[])
-                threading.Thread(target=_run_catalog_import_job, args=(job_id, url), daemon=True).start()
+                start_job(job_id, _run_catalog_import_job, job_id, url)
                 return redirect("admin_catalog_import_status", job_id=job_id)
 
     return render(request, "admin/catalog_import.html", {"errors": errors})
@@ -629,11 +635,7 @@ def catalog_fipi_start(request):
         status="running",
     )
     job_id = create_job(session=sess, session_id=sess.id, added=0, skipped=0, duplicate=0, errors=[])
-    threading.Thread(
-        target=_run_fipi_import_job,
-        args=(job_id, proj, exam_type, theme_filter, sess.id),
-        daemon=True,
-    ).start()
+    start_job(job_id, _run_fipi_import_job, job_id, proj, exam_type, theme_filter, sess.id)
     return JsonResponse(
         {"ok": True, "job_id": job_id, "redirect": reverse("admin_fipi_import_status", args=[job_id])}
     )
@@ -723,11 +725,7 @@ def catalog_pdf_import(request):
                 status="running",
             )
             job_id = create_job(session=sess, session_id=sess.id, added=0)
-            threading.Thread(
-                target=run_pdf_import_job,
-                args=(job_id, file_paths, exam_type, mode, fmt, sess.id),
-                daemon=True,
-            ).start()
+            start_job(job_id, run_pdf_import_job, job_id, file_paths, exam_type, mode, fmt, sess.id)
             return redirect("admin_pdf_import_status", job_id=job_id)
 
     return render(
@@ -849,6 +847,7 @@ def catalog_fipi_import_answers(request):
 
 @admin_required
 def catalog_import_list(request):
+    expire_stale_jobs()
     sessions = CatalogImportSession.objects.order_by("-created_at")
     return render(request, "admin/catalog_import_list.html", {"sessions": sessions})
 
