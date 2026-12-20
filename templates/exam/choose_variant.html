@@ -24,7 +24,7 @@
     <div>
         <div class="primary-block-label">Следующий вариант</div>
         <div class="primary-block-sub">
-            {% if past_attempts %}Решено вариантов: {{ past_attempts|length }}{% else %}Начните прямо сейчас{% endif %}
+            {% if past_attempts %}Решено вариантов: {{ past_attempts.exclude_review|length }}{% else %}Начните прямо сейчас{% endif %}
         </div>
     </div>
     <form method="post">

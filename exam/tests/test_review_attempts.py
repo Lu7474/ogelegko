@@ -84,6 +84,11 @@ class ReviewAttemptTests(TestCase):
         self.assertEqual(resp.context["chart_data"].count("percentage"), 1)
         self.assertEqual(len(resp.context["attempts"]), 2)
 
+    def test_choose_page_counter_ignores_repeat(self):
+        resp = self.client.get("/choose/")
+
+        self.assertContains(resp, "Решено вариантов: 1")
+
     def test_dashboard_counts_only_real_attempts(self):
         resp = self.admin.get("/admin/dashboard/")
 
