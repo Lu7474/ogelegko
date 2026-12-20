@@ -10,7 +10,7 @@ def normalize_full_name(name: str) -> str:
     "иванов   иван иванович" → "Иванов Иван Иванович"
     "ПЕТРОВ ПЁТР"            → "Петров Пётр"
     """
-    return " ".join(word.capitalize() for word in name.split())
+    return " ".join("-".join(part.capitalize() for part in word.split("-")) for word in name.split())
 
 
 def normalize_answer(answer: str) -> str:

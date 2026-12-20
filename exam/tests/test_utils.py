@@ -1,5 +1,9 @@
+from importlib import import_module
+
+from django.apps import apps
 from django.test import TestCase
 
+from ..models import ExamType, SchoolClass, Student
 from ..parsers.sdamgia import _strip_measurement_unit
 from ..utils import check_answer, get_grade, normalize_answer, normalize_full_name
 
@@ -140,3 +144,23 @@ class NormalizeFullNameTests(TestCase):
 
     def test_tabs_and_newlines_collapsed(self):
         self.assertEqual(normalize_full_name("иванов\tиван\nиванович"), "Иванов Иван Иванович")
+
+
+class HyphenatedNameTests(TestCase):
+    def test_each_part_of_a_double_name_is_capitalized(self):
+        self.assertEqual(normalize_full_name("ПЕТРОВ-ВОДКИН кузьма"), "Петров-Водкин Кузьма")
+
+    def test_migration_renames_stored_students(self):
+        school_class = SchoolClass.objects.create(name="9М", exam_type=ExamType.OGE)
+        old = Student.objects.create(full_name="Петров-водкин Кузьма", school_class=school_class)
+        twin = Student.objects.create(full_name="Мамин-сибиряк Дмитрий", school_class=school_class)
+        Student.objects.create(full_name="Мамин-Сибиряк Дмитрий", school_class=school_class)
+
+        migration = import_module("exam.migrations.0019_capitalize_hyphenated_names")
+        migration.capitalize_hyphenated(apps, None)
+
+        old.refresh_from_db()
+        twin.refresh_from_db()
+        self.assertEqual(old.full_name, "Петров-Водкин Кузьма")
+        # renaming would collide with another student: left as it is
+        self.assertEqual(twin.full_name, "Мамин-сибиряк Дмитрий")
