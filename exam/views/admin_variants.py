@@ -475,7 +475,8 @@ def variant_stats(request, variant_id):
     variant = get_object_or_404(Variant, id=variant_id)
     attempts = (
         Attempt.objects.filter(variant=variant, is_finished=True)
-        .select_related("student", "student__school_class")
+        .select_related("student", "student__school_class", "variant")
+        .with_counts()
         .order_by("-finished_at")
     )
 

@@ -161,6 +161,7 @@ def choose_variant(request):
     past_attempts = (
         Attempt.objects.filter(student=student, is_finished=True)
         .select_related("variant")
+        .with_counts()
         .order_by("-finished_at")
     )
 
@@ -243,9 +244,9 @@ def start_exam(request, variant_id):
             "exam/choose_variant.html",
             {
                 "student": student,
-                "past_attempts": Attempt.objects.filter(student=student, is_finished=True).select_related(
-                    "variant"
-                ),
+                "past_attempts": Attempt.objects.filter(student=student, is_finished=True)
+                .select_related("variant")
+                .with_counts(),
                 "error": "В этом варианте нет заданий",
             },
         )
@@ -264,9 +265,9 @@ def start_exam(request, variant_id):
                     "exam/choose_variant.html",
                     {
                         "student": student,
-                        "past_attempts": Attempt.objects.filter(
-                            student=student, is_finished=True
-                        ).select_related("variant"),
+                        "past_attempts": Attempt.objects.filter(student=student, is_finished=True)
+                        .select_related("variant")
+                        .with_counts(),
                         "error": limit_error,
                     },
                 )
@@ -281,7 +282,7 @@ def start_exam(request, variant_id):
                 [Answer(attempt=attempt, task=task) for task in variant.tasks.all()], ignore_conflicts=True
             )
 
-    tasks = variant.tasks.order_by("id")
+    tasks = variant.tasks.order_by("id").prefetch_related("extra_images")
 
     # Если ответы не были созданы (например, задания добавлены после старта попытки),
     # создаём недостающие
@@ -483,6 +484,8 @@ def results_view(request, attempt_id):
     previous_attempts = (
         Attempt.objects.filter(student=student, variant=attempt.variant, is_finished=True)
         .exclude(id=attempt.id)
+        .select_related("variant")
+        .with_counts()
         .order_by("-finished_at")
     )
 
@@ -649,6 +652,7 @@ def profile_view(request):
     attempts = (
         Attempt.objects.filter(student=student, is_finished=True)
         .select_related("variant")
+        .with_counts()
         .order_by("-finished_at")
     )
 

@@ -3,6 +3,7 @@ import re
 from django.contrib.auth.hashers import check_password, make_password
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models.functions import Coalesce
 
 from .exam_spec import EXAMS
 
@@ -163,10 +164,30 @@ class Task(models.Model):
 REVIEW_VARIANT_PREFIX = "ошибки_"
 
 
+def _solved(answers):
+    # a task graded with only part of its points is not counted as solved
+    return answers.filter(is_correct=True).exclude(awarded_points__lt=models.F("task__points"))
+
+
+def _count_of(queryset, group_by):
+    counted = queryset.order_by().values(group_by).annotate(n=models.Count("pk")).values("n")
+    return Coalesce(models.Subquery(counted), 0)
+
+
 class AttemptQuerySet(models.QuerySet):
     def exclude_review(self):
         """Drop "repeat mistakes" attempts: they are training, not exams."""
         return self.exclude(variant__number__startswith=REVIEW_VARIANT_PREFIX)
+
+    def with_counts(self):
+        """For lists of attempts: the counters come with the list, not one query per row."""
+        answers = Answer.objects.filter(attempt=models.OuterRef("pk"))
+        tasks = Task.objects.filter(variant=models.OuterRef("variant_id"))
+        return self.annotate(
+            correct_total=_count_of(_solved(answers), "attempt"),
+            task_total=_count_of(tasks, "variant"),
+            pending_total=_count_of(answers.filter(is_correct__isnull=True), "attempt"),
+        )
 
 
 class Attempt(models.Model):
@@ -211,14 +232,17 @@ class Attempt(models.Model):
             return f"{hours}ч {minutes}мин"
         return f"{minutes}мин {seconds}сек"
 
+    # the *_total attributes are set by AttemptQuerySet.with_counts()
     @property
     def correct_count(self):
-        # a task graded with only part of its points is not counted as solved
-        partial = models.F("task__points")
-        return self.answers.filter(is_correct=True).exclude(awarded_points__lt=partial).count()
+        if hasattr(self, "correct_total"):
+            return self.correct_total
+        return _solved(self.answers).count()
 
     @property
     def total_count(self):
+        if hasattr(self, "task_total"):
+            return self.task_total
         return self.variant.tasks.count()
 
     @property
@@ -234,6 +258,8 @@ class Attempt(models.Model):
     @property
     def pending_answers_count(self):
         """Answers still waiting for the teacher."""
+        if hasattr(self, "pending_total"):
+            return self.pending_total
         return self.answers.filter(is_correct__isnull=True).count()
 
     @property

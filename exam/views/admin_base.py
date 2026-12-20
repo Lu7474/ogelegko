@@ -6,14 +6,14 @@ from django.conf import settings as django_settings
 from django.contrib.auth import authenticate, login, logout
 from django.core.cache import cache
 from django.core.paginator import Paginator
-from django.db.models import Count, Q
+from django.db.models import Count, Prefetch, Q
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_POST
 
-from ..models import REVIEW_VARIANT_PREFIX, Attempt, SchoolClass, Student, Variant
+from ..models import REVIEW_VARIANT_PREFIX, Attempt, SchoolClass, Student, Task, Variant
 from .student import finish_expired_attempts
 
 logger = logging.getLogger(__name__)
@@ -128,6 +128,7 @@ def dashboard(request):
     recent_attempts = (
         Attempt.objects.filter(is_finished=True)
         .select_related("student", "variant", "student__school_class")
+        .with_counts()
         .order_by("-finished_at")[:10]
     )
 
@@ -368,7 +369,7 @@ def export_results_docx(request):
         Attempt.objects.filter(is_finished=True)
         .exclude_review()
         .select_related("student", "student__school_class", "variant")
-        .prefetch_related("answers__task")
+        .prefetch_related("answers__task", Prefetch("variant__tasks", queryset=Task.objects.order_by("id")))
         .order_by("student__school_class__name", "student__full_name")
     )
     if class_id:
@@ -380,7 +381,7 @@ def export_results_docx(request):
     if not attempts:
         return HttpResponse("Нет данных для экспорта.", status=404)
 
-    max_tasks = max((a.variant.tasks.count() for a in attempts), default=25)
+    max_tasks = max((len(a.variant.tasks.all()) for a in attempts), default=25)
 
     doc = Document()
     section = doc.sections[0]
@@ -460,7 +461,7 @@ def export_results_docx(request):
                 ans.task.manual_grading,
             )
 
-        tasks = list(a.variant.tasks.order_by("id"))
+        tasks = a.variant.tasks.all()
         row_cells = table.add_row().cells
 
         row_cells[0].text = a.student.full_name

@@ -474,6 +474,7 @@ def student_stats(request, student_id):
     attempts = list(
         Attempt.objects.filter(student=student, is_finished=True)
         .select_related("variant")
+        .prefetch_related("answers__task")
         .order_by("-finished_at")
     )
 
